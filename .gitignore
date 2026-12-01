@@ -1,0 +1,17 @@
+# virtual environment & caches
+.venv/
+__pycache__/
+*.pyc
+
+# runtime / user-specific files
+tmp/
+config.json
+tmp_ca_bundle.pem
+.last_update
+*.lnk
+server.log
+.claude/
+
+# OS
+Thumbs.db
+desktop.ini

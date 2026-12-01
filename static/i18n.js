@@ -1,0 +1,73 @@
+// Vertimai / Translations. Elementai su data-i18n="raktas" (tekstas), data-i18n-ph (placeholder), data-i18n-title.
+const I18N = {
+  lt: {
+    subtitle: 'YouTube ir kitos svetainės → MP3 320 kbps / M4A / MP4 su pilnais metaduomenimis',
+    url_ph: 'Įklijuokite nuorodą (YouTube, SoundCloud, Bandcamp, Facebook, TikTok…)',
+    search: 'Ieškoti', audio: '🎵 Audio', video: '🎬 Video', metadata: 'Metaduomenys',
+    choose_image: '🖼 Pasirinkti paveikslėlį…', use_thumb: 'Naudoti video miniatiūrą',
+    drop_hint: 'arba nutempkite paveikslėlį ant viršelio / Ctrl+V',
+    f_title: 'Dainos pavadinimas', f_artist: 'Atlikėjas (-ai)', f_album_artist: 'Albumo atlikėjas',
+    f_album: 'Albumas', f_year: 'Metai', f_genre: 'Žanras', genre_ph: 'pvz. Pop; Dance',
+    f_track: 'Takelis', f_of: 'iš', f_disc: 'Diskas', f_format: 'Formatas',
+    fmt_mp3: 'MP3 · 320 kbps', fmt_m4a: 'M4A · originali kokybė (be perkodavimo)',
+    reset: '↺ Grąžinti pradinius duomenis',
+    other_matches: 'Kiti atitikmenys (Apple Music ir Deezer katalogai)', click_apply: 'Paspauskite, kad pritaikytumėte',
+    search_ph: 'Ieškoti kitaip, pvz. atlikėjas - daina', nothing_found: 'Nieko nerasta – užpildykite laukus ranka arba ieškokite kitaip.',
+    file_name: 'Failo pavadinimas', quality: 'Kokybė', best: 'Geriausia',
+    compat: 'Maksimalus suderinamumas (H.264 – gros bet kur, dažniausiai iki 1080p)',
+    no_video: 'Šis šaltinis turi tik garsą.',
+    save_to: 'Išsaugoti į', change: '📁 Keisti…', pick_title: 'Pasirinkite aplanką, kur išsaugoti',
+    download: '⬇ Konvertuoti ir išsaugoti', open_folder: '📂 Atidaryti aplanką', saved: '✓ Išsaugota',
+    badge_found: '✓ Rasta: ', badge_applied: '✓ Pritaikyta: ', badge_none: 'Tikslaus atitikmens nerasta – patikrinkite laukus',
+    badge_reset: 'Naudojami pradiniai duomenys', own_image: 'savas paveikslėlis',
+    settings: '⚙ Nustatymai', cookies: 'Prisijungimas prie svetainių (pvz. Vimeo, privatūs įrašai)',
+    cookies_none: 'Nenaudoti', cookies_hint: 'Programa paims prisijungimą iš pasirinktos naršyklės. Patikimiausiai veikia su Firefox; Chrome/Edge turi būti uždaryti.',
+    version: 'yt-dlp versija', quit: '⏻ Išjungti', quit_confirm: 'Išjungti YT Saver?', quit_done: 'Programa išjungta. Šį langą galite uždaryti.',
+    update_hint: 'Jei svetainė anksčiau veikė, o dabar nebe – paleiskite update.bat (programa ir pati atsinaujina kartą per dieną).',
+    st_queued: 'Eilėje…', st_starting: 'Pradedama…', st_downloading: 'Siunčiama', st_processing: 'Apdorojama…',
+    st_converting_mp3: 'Konvertuojama į MP3 320 kbps…', st_converting_m4a: 'Ruošiamas M4A…',
+    st_merging: 'Sujungiamas vaizdas ir garsas…', st_remuxing: 'Perpakuojama į MP4…',
+    st_tagging: 'Įrašomi metaduomenys ir viršelis…', st_saving: 'Išsaugoma…', st_done: 'Baigta!', st_error: 'Klaida',
+    err_no_url: 'Įklijuokite nuorodą', err_fetch: 'Nepavyko gauti informacijos', err_playlist: 'Tai grojaraštis – įklijuokite vieno įrašo nuorodą',
+    err_bad_request: 'Neteisinga užklausa', err_folder: 'Pasirinkite aplanką, kur išsaugoti', err_image: 'Tai ne paveikslėlis',
+  },
+  en: {
+    subtitle: 'YouTube and other sites → MP3 320 kbps / M4A / MP4 with full metadata',
+    url_ph: 'Paste a link (YouTube, SoundCloud, Bandcamp, Facebook, TikTok…)',
+    search: 'Search', audio: '🎵 Audio', video: '🎬 Video', metadata: 'Metadata',
+    choose_image: '🖼 Choose image…', use_thumb: 'Use video thumbnail',
+    drop_hint: 'or drop an image onto the cover / Ctrl+V',
+    f_title: 'Title', f_artist: 'Artist(s)', f_album_artist: 'Album artist',
+    f_album: 'Album', f_year: 'Year', f_genre: 'Genre', genre_ph: 'e.g. Pop; Dance',
+    f_track: 'Track', f_of: 'of', f_disc: 'Disc', f_format: 'Format',
+    fmt_mp3: 'MP3 · 320 kbps', fmt_m4a: 'M4A · original quality (no re-encoding)',
+    reset: '↺ Restore original data',
+    other_matches: 'Other matches (Apple Music and Deezer catalogs)', click_apply: 'Click to apply',
+    search_ph: 'Search differently, e.g. artist - song', nothing_found: 'Nothing found – fill in the fields manually or search differently.',
+    file_name: 'File name', quality: 'Quality', best: 'Best',
+    compat: 'Maximum compatibility (H.264 – plays everywhere, usually up to 1080p)',
+    no_video: 'This source is audio only.',
+    save_to: 'Save to', change: '📁 Change…', pick_title: 'Choose a folder to save to',
+    download: '⬇ Convert and save', open_folder: '📂 Open folder', saved: '✓ Saved',
+    badge_found: '✓ Found: ', badge_applied: '✓ Applied: ', badge_none: 'No exact match – please check the fields',
+    badge_reset: 'Using original data', own_image: 'own image',
+    settings: '⚙ Settings', cookies: 'Sign-in to sites (e.g. Vimeo, private videos)',
+    cookies_none: 'Don\'t use', cookies_hint: 'The app will use your sign-in from the selected browser. Works best with Firefox; Chrome/Edge must be closed.',
+    version: 'yt-dlp version', quit: '⏻ Quit', quit_confirm: 'Quit YT Saver?', quit_done: 'The app has stopped. You can close this tab.',
+    update_hint: 'If this site used to work but no longer does, run update.bat (the app also updates itself once a day).',
+    st_queued: 'Queued…', st_starting: 'Starting…', st_downloading: 'Downloading', st_processing: 'Processing…',
+    st_converting_mp3: 'Converting to MP3 320 kbps…', st_converting_m4a: 'Preparing M4A…',
+    st_merging: 'Merging video and audio…', st_remuxing: 'Remuxing to MP4…',
+    st_tagging: 'Writing metadata and cover…', st_saving: 'Saving…', st_done: 'Done!', st_error: 'Error',
+    err_no_url: 'Please paste a link', err_fetch: 'Could not fetch information', err_playlist: 'This is a playlist – paste a link to a single item',
+    err_bad_request: 'Invalid request', err_folder: 'Choose a folder to save to', err_image: 'This is not an image',
+  },
+};
+let LANG = 'lt';
+const t = k => (I18N[LANG] && I18N[LANG][k]) || I18N.lt[k] || k;
+function applyI18n() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-i18n]').forEach(e => e.textContent = t(e.dataset.i18n));
+  document.querySelectorAll('[data-i18n-ph]').forEach(e => e.placeholder = t(e.dataset.i18nPh));
+  document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === LANG));
+}

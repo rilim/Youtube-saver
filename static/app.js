@@ -1,0 +1,179 @@
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const state = {mode: 'audio', info: null, md: {}, selected: -1, cands: [], cfg: {}, badge: null, job: null};
+
+const fmtDur = s => { if (!s) return ''; s = Math.round(s); const m = Math.floor(s / 60), x = String(s % 60).padStart(2, '0');
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const fmtSize = b => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+function showErr(el, key, detail, hint) {
+  if (!key && !detail) { el.classList.add('hidden'); return; }
+  el.innerHTML = esc(key ? t(key) : '') + (detail ? (key ? ': ' : '') + esc(detail) : '') + (hint ? `<small>${esc(t('update_hint'))}</small>` : '');
+  el.classList.remove('hidden');
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body !== undefined ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || ''); e.key = j.error_key || 'err_bad_request'; throw e; }
+  return j;
+}
+
+// ------------------------------------------------------------ settings ----
+async function loadConfig() {
+  state.cfg = await api('/api/config');
+  LANG = state.cfg.lang || 'lt';
+  $('#cookies').value = state.cfg.cookies || '';
+  $('#ver').textContent = state.cfg.ytdlp_version; $('#appver').textContent = 'v' + state.cfg.app_version;
+  applyI18n(); updateDest();
+}
+function updateDest() { $('#dest').value = state.cfg[state.mode + '_dir'] || ''; }
+$$('.lang button').forEach(b => b.onclick = () => {
+  LANG = b.dataset.lang; applyI18n(); renderBadge(); if (state.cands.length || state.info) renderCands();
+  api('/api/config', {lang: LANG});
+});
+$('#cookies').onchange = () => api('/api/config', {cookies: $('#cookies').value});
+$('#quit').onclick = async () => {
+  if (!confirm(t('quit_confirm'))) return;
+  await api('/api/shutdown', {}).catch(() => {});
+  document.body.innerHTML = `<div class="wrap"><div class="card">${esc(t('quit_done'))}</div></div>`;
+};
+$('#pickDest').onclick = async () => {
+  $('#pickDest').disabled = true;
+  try {
+    const {path} = await api('/api/pick-folder', {kind: state.mode, current: $('#dest').value, title: t('pick_title')});
+    if (path) { state.cfg[state.mode + '_dir'] = path; updateDest(); }
+  } finally { $('#pickDest').disabled = false; }
+};
+
+// ------------------------------------------------------------ metadata ----
+function setMd(md) {
+  state.md = {...md};
+  $$('[data-k]').forEach(i => i.value = md[i.dataset.k] ?? '');
+  $('#coverImg').src = md.cover_data || md.cover_url || '';
+}
+function readMd() { $$('[data-k]').forEach(i => state.md[i.dataset.k] = i.value.trim()); return state.md; }
+function setBadge(key, extra = '', warn = false) { state.badge = {key, extra, warn}; renderBadge(); }
+function renderBadge() {
+  const b = state.badge; if (!b) return;
+  $('#matchBadge').className = 'badge' + (b.warn ? ' warn' : ''); $('#matchBadge').textContent = t(b.key) + b.extra;
+}
+
+function renderCands(list) {
+  if (list) state.cands = list;
+  const c = state.cands;
+  $('#cands').innerHTML = c.length ? c.map((x, i) => `
+    <div class="cand ${i === state.selected ? 'sel' : ''}" data-i="${i}">
+      <img src="${esc(x.cover_thumb)}" alt="">
+      <div><div class="t">${esc(x.title)} — ${esc(x.artist)}</div>
+      <div class="d">${[x.album, x.year, x.genre, x.duration ? fmtDur(x.duration) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="sc"><span class="src">${esc(x.source)}</span><br>${x.score != null ? Math.round(x.score * 100) + '%' : ''}</div>
+    </div>`).join('') : `<div class="muted">${esc(t('nothing_found'))}</div>`;
+}
+$('#cands').addEventListener('click', e => {
+  const el = e.target.closest('.cand'); if (!el) return;
+  const c = state.cands[+el.dataset.i]; state.selected = +el.dataset.i;
+  const md = readMd();
+  ['title', 'artist', 'album_artist', 'album', 'genre', 'year', 'track', 'track_total', 'disc', 'disc_total']
+    .forEach(k => { md[k] = c[k] !== '' && c[k] != null ? String(c[k]) : ''; });
+  if (c.cover_url) { md.cover_url = c.cover_url; delete md.cover_data; }
+  setMd(md); renderCands(); setBadge('badge_applied', `${c.album} (${c.source})`);
+});
+
+// cover: file picker, drag & drop, paste
+function useImageFile(file) {
+  if (!file || !file.type.startsWith('image/')) { alert(t('err_image')); return; }
+  const r = new FileReader();
+  r.onload = () => { readMd(); state.md.cover_data = r.result; $('#coverImg').src = r.result; };
+  r.readAsDataURL(file);
+}
+$('#coverFileBtn').onclick = () => $('#coverFile').click();
+$('#coverBox').onclick = () => $('#coverFile').click();
+$('#coverFile').onchange = e => { useImageFile(e.target.files[0]); e.target.value = ''; };
+const box = $('#coverBox');
+['dragenter', 'dragover'].forEach(ev => box.addEventListener(ev, e => { e.preventDefault(); box.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => box.addEventListener(ev, e => { e.preventDefault(); box.classList.remove('drag'); }));
+box.addEventListener('drop', e => useImageFile(e.dataTransfer.files[0]));
+document.addEventListener('paste', e => {
+  if (!state.info || state.mode !== 'audio') return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (item) { e.preventDefault(); useImageFile(item.getAsFile()); }
+});
+$('#coverYt').onclick = () => { readMd(); delete state.md.cover_data; state.md.cover_url = state.info.video.thumbnail; $('#coverImg').src = state.md.cover_url; };
+$('#resetYt').onclick = () => { setMd(state.info.youtube_md); state.selected = -1; renderCands(); setBadge('badge_reset', '', true); };
+
+// ------------------------------------------------------------- lookup -----
+async function lookup() {
+  const url = $('#url').value.trim(); if (!url) return;
+  showErr($('#infoErr')); $('#go').disabled = true; $('#go').innerHTML = '<span class="spin"></span>';
+  try {
+    const j = await api('/api/info', {url});
+    state.info = j; state.selected = j.matched ? 0 : -1;
+    const v = j.video;
+    $('#vThumb').src = v.thumbnail; $('#vTitle').textContent = v.title;
+    const d = v.upload_date ? `${v.upload_date.slice(0, 4)}-${v.upload_date.slice(4, 6)}-${v.upload_date.slice(6)}` : '';
+    $('#vMeta').textContent = [v.site !== 'Youtube' ? v.site : '', v.channel, fmtDur(v.duration), d].filter(Boolean).join(' · ');
+    setMd(j.suggested); renderCands(j.candidates);
+    $('#q').value = `${j.youtube_md.artist} - ${j.youtube_md.title}`.replace(/^ - /, '');
+    j.matched ? setBadge('badge_found', j.match_source) : setBadge('badge_none', '', true);
+    $('#vName').value = v.title;
+    $('#vHeight').innerHTML = `<option value="best">${esc(t('best'))}</option>` +
+      j.heights.filter(h => h >= 144).map(h => `<option value="${h}">${h}p${h >= 2160 ? ' (4K)' : h >= 1440 ? ' (2K)' : ''}</option>`).join('');
+    $('#noVideo').classList.toggle('hidden', j.has_video); $('#videoOpts').classList.toggle('hidden', !j.has_video);
+    if (!j.has_video && state.mode === 'video') $('.tabs button[data-mode=audio]').click();
+    $('#result').classList.remove('hidden'); $('#prog').classList.add('hidden'); showErr($('#dlErr'));
+  } catch (e) { showErr($('#infoErr'), e.key, e.message, e.key === 'err_fetch'); }
+  finally { $('#go').disabled = false; $('#go').textContent = t('search'); }
+}
+$('#go').onclick = lookup;
+$('#url').addEventListener('keydown', e => { if (e.key === 'Enter') lookup(); });
+$('#url').addEventListener('paste', () => setTimeout(lookup, 50));
+
+$('#qGo').onclick = async () => {
+  const q = $('#q').value.trim(); if (!q) return;
+  $('#qGo').innerHTML = '<span class="spin"></span>';
+  try { const j = await api('/api/search?q=' + encodeURIComponent(q)); state.selected = -1; renderCands(j.candidates); }
+  finally { $('#qGo').textContent = t('search'); }
+};
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') $('#qGo').click(); });
+
+$$('.tabs button').forEach(b => b.onclick = () => {
+  state.mode = b.dataset.mode; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#audioPanel').classList.toggle('hidden', state.mode !== 'audio');
+  $('#videoPanel').classList.toggle('hidden', state.mode !== 'video');
+  updateDest();
+});
+
+// ------------------------------------------------------------ download ----
+$('#dl').onclick = async () => {
+  const v = state.info.video, dest = $('#dest').value.trim();
+  if (state.mode === 'video' && !state.info.has_video) return;
+  const body = state.mode === 'audio'
+    ? {url: v.url, mode: 'audio', dest, options: {audio_format: $('#audioFmt').value}, metadata: readMd()}
+    : {url: v.url, mode: 'video', dest, options: {height: $('#vHeight').value, compat: $('#vCompat').checked},
+       metadata: {title: $('#vName').value.trim() || v.title, artist: v.channel, album_artist: v.channel,
+                  year: (v.upload_date || '').slice(0, 4), description: v.description, cover_url: v.thumbnail}};
+  $('#dl').disabled = true; showErr($('#dlErr')); $('#prog').classList.remove('hidden'); $('#openFolder').classList.add('hidden');
+  $('#bar').style.width = '0'; $('#stage').textContent = t('st_starting'); $('#stage').className = ''; $('#detail').textContent = '';
+  try {
+    const {job} = await api('/api/download', body); state.job = job;
+    state.cfg[state.mode + '_dir'] = dest;
+    while (true) {
+      await new Promise(r => setTimeout(r, 600));
+      const p = await api('/api/progress/' + job);
+      $('#bar').style.width = (p.percent || 0) + '%'; $('#stage').textContent = t('st_' + p.stage);
+      $('#detail').textContent = p.stage === 'downloading' ? [Math.round(p.percent || 0) + '%', p.detail].filter(Boolean).join(' · ') : '';
+      if (p.error) { const e = new Error(p.error); e.key = 'st_error'; throw e; }
+      if (p.done) {
+        $('#stage').className = 'done'; $('#stage').textContent = `${t('saved')}: ${p.filename}`;
+        $('#detail').textContent = fmtSize(p.size); $('#openFolder').classList.remove('hidden');
+        break;
+      }
+    }
+  } catch (e) { showErr($('#dlErr'), e.key, e.message, true); $('#prog').classList.add('hidden'); }
+  finally { $('#dl').disabled = false; }
+};
+$('#openFolder').onclick = () => api('/api/open-folder/' + state.job, {});
+
+loadConfig();
