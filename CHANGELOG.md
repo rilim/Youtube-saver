@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.0.2 — 2026-12-02
+
+Better handling of remixes and other versions.
+
+- **Fix:** a different version was shown as "✓ Found", e.g. *Dreams (Will Come Alive) [Radio Version]* for a
+  *[DJ Vegas Remix]* video. Words in brackets that are part of the song name ("Will Come Alive") no longer count
+  as a version, and remixes by different people ("Klaas Remix" vs "DJ Vegas Remix") are told apart.
+- A catalog entry of a different version is never applied automatically. When only another version exists,
+  the badge turns yellow ("≈ Only a different version found") and only the artist (correct spelling) and genre
+  are taken from the catalog. Title with the remix name, year and cover stay from the video, and album/track stay empty.
+- Other versions are marked "other version" in the list of matches; clicking one still applies all its data.
+- The catalogs are also searched by the remixer's name, so remixes that are listed there are found more often.
+- Recognises titles like `Avicii 'Levels' Skrillex Remix` (quoted song name, remix without brackets) and fixes
+  mismatched brackets such as `[DJ Vegas Remix)`.
+- Prefers the single/EP named after the song over workout/party compilations.
+
 ## v2.0.1 — 2026-12-02
 
 - **Fix:** v2.0.0 opened in the browser instead of its own window when the zip had been downloaded from the internet.

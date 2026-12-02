@@ -4,7 +4,7 @@ native window (pywebview / Edge WebView2).
 """
 from __future__ import annotations
 
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 
 import json
 import os
@@ -35,7 +35,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E
 
 import desktop  # noqa: E402
 import updates  # noqa: E402
-from metadata import HTTP, guess_artist_title, search_all  # noqa: E402
+from metadata import HTTP, _sim, _version, adopt_spelling, guess_artist_title, search_all  # noqa: E402
 from tagging import load_cover, tag_mp3, tag_mp4  # noqa: E402
 
 PORT = int(os.environ.get("YTSAVER_PORT", "5005"))
@@ -298,9 +298,21 @@ def api_info():
     }
     suggested = dict(base_md)
     best = candidates[0] if candidates else None
-    matched = bool(best and best["score"] >= 0.7)
+    matched = bool(best and best["score"] >= 0.7 and not best.get("other_version"))
+    # only a different recording found (e.g. the radio version of a remix): take what belongs to the
+    # song and artist (spelling, genre), keep the release details (title, year, cover) from the source
+    partial = False
+    if not matched:
+        pool = [c for c in candidates if c.get("other_version") and c["score"] >= 0.5]
+        if pool:  # prefer the same artist and the normal song over other remixes
+            src = max(pool, key=lambda c: (round(_sim(c["artist"], artist), 1), not _version(c["title"]), c["score"]))
+            if _sim(src["artist"], artist) >= 0.6:
+                best, partial = src, True
     if matched:
         suggested.update({k: str(best[k]) for k in base_md if best.get(k) not in (None, "")})
+    elif partial:
+        suggested.update({k: str(best[k]) for k in ("artist", "album_artist", "genre") if best.get(k)})
+        suggested["title"] = adopt_spelling(title, best["title"])
 
     return jsonify(
         video={"id": info.get("id"), "title": info.get("title"),
@@ -309,7 +321,8 @@ def api_info():
                "upload_date": info.get("upload_date"), "url": info.get("webpage_url") or url,
                "description": (info.get("description") or "")[:2000]},
         heights=heights, has_video=has_video, youtube_md=base_md, suggested=suggested,
-        matched=matched, match_source=best["source"] if matched else "", candidates=candidates)
+        matched=matched, match_source=best["source"] if (matched or partial) else "", partial=partial,
+        partial_title=best["title"] if partial else "", candidates=candidates)
 
 
 @app.get("/api/search")

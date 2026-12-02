@@ -113,7 +113,7 @@ function renderCands(list) {
       <img src="${esc(x.cover_thumb)}" alt="">
       <div><div class="t">${esc(x.title)} — ${esc(x.artist)}</div>
       <div class="d">${[x.album, x.year, x.genre, x.duration ? fmtDur(x.duration) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
-      <div class="sc"><span class="src">${esc(x.source)}</span><br>${x.score != null ? Math.round(x.score * 100) + '%' : ''}</div>
+      <div class="sc">${x.other_version ? `<span class="src ov">${esc(t('other_ver'))}</span> ` : ''}<span class="src">${esc(x.source)}</span><br>${x.score != null ? Math.round(x.score * 100) + '%' : ''}</div>
     </div>`).join('') : `<div class="muted">${esc(t('nothing_found'))}</div>`;
 }
 $('#cands').addEventListener('click', e => {
@@ -161,7 +161,9 @@ async function lookup() {
     $('#vMeta').textContent = [v.site !== 'Youtube' ? v.site : '', v.channel, fmtDur(v.duration), d].filter(Boolean).join(' · ');
     setMd(j.suggested); renderCands(j.candidates);
     $('#q').value = `${j.youtube_md.artist} - ${j.youtube_md.title}`.replace(/^ - /, '');
-    j.matched ? setBadge('badge_found', j.match_source) : setBadge('badge_none', '', true);
+    if (j.matched) setBadge('badge_found', j.match_source);
+    else if (j.partial) setBadge('badge_partial', `${j.partial_title} (${j.match_source})`, true);
+    else setBadge('badge_none', '', true);
     $('#vName').value = v.title;
     $('#vHeight').innerHTML = `<option value="best">${esc(t('best'))}</option>` +
       j.heights.filter(h => h >= 144).map(h => `<option value="${h}">${h}p${h >= 2160 ? ' (4K)' : h >= 1440 ? ' (2K)' : ''}</option>`).join('');
