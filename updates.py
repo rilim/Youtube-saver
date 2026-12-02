@@ -157,15 +157,3 @@ def unregister_protocol() -> bool:
     except OSError:
         return False
 
-
-def link_from_args(argv: list[str]) -> str:
-    """The web link to open: a plain http(s) argument or one inside ytsaver://open?url=..."""
-    from urllib.parse import parse_qs, urlsplit
-    for a in argv:
-        if a.startswith(("http://", "https://")):
-            return a[:4000]
-        if a.lower().startswith("ytsaver:"):
-            url = (parse_qs(urlsplit(a).query).get("url") or [""])[0].strip()
-            if url.startswith(("http://", "https://")):
-                return url[:4000]
-    return ""

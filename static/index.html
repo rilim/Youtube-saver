@@ -104,8 +104,21 @@
   textarea{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;
        padding:10px 12px;font:13.5px/1.5 Consolas,"Segoe UI",monospace;outline:none;resize:vertical;margin:8px 0}
   .note{font-size:12.5px;color:var(--muted)}
-  a.bm{display:inline-block;text-decoration:none;color:#fff;font-weight:600;padding:6px 12px;border-radius:10px;font-size:13px;
-       background:linear-gradient(135deg,var(--accent),var(--accent2));cursor:grab}
+  .sets{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+  .set{--panel2:#232833;--line:#323a47;background:#1b1f27;border:1px solid #2c3340;border-radius:12px;padding:16px 18px}
+  .set-h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .set-h h4{margin:0;font-size:15.5px;font-weight:600;color:#f1f3f5}
+  .set-h .side{margin-left:auto;font-size:13px;color:#a4adbb}
+  .set-h .status{color:var(--ok)}
+  .ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border-radius:8px;
+       background:#ff7a5917;color:var(--accent2)}
+  .set p.note{margin:0 0 12px;max-width:780px;color:#a4adbb;font-size:13px}
+  .set .note{color:#a4adbb}
+  .set p.note:empty{display:none}
+  .setrow.spread{justify-content:space-between}
+  .ver{font-size:14px} .ver b{color:#f1f3f5}
+  details summary:focus{outline:none}
+  details[open] > summary{margin-bottom:4px}
   @media (max-width:760px){.meta{grid-template-columns:1fr}.video{flex-direction:column;align-items:flex-start}
     .grid{grid-template-columns:repeat(2,1fr)}.s3,.s4,.s6{grid-column:span 2}}
 </style>
@@ -247,43 +260,47 @@
 
   <details class="card">
     <summary data-i18n="settings"></summary>
-    <div class="grid" style="margin-top:14px">
-      <div class="f s3"><label data-i18n="cookies"></label>
-        <select id="cookies">
+    <div class="sets">
+      <section class="set">
+        <div class="set-h"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z"/></svg></span><h4 data-i18n="cookies"></h4></div>
+        <p class="note" data-i18n="cookies_hint"></p>
+        <select id="cookies" style="max-width:300px">
           <option value="" data-i18n="cookies_none"></option>
           <option value="firefox">Firefox</option><option value="edge">Microsoft Edge</option><option value="chrome">Google Chrome</option>
         </select>
-      </div>
-      <div class="f s3" style="justify-content:flex-end"><span class="muted" style="font-size:12.5px" data-i18n="cookies_hint"></span></div>
-      <div class="f s6"><label data-i18n="engine"></label>
-        <div class="setrow"><span>yt-dlp <b id="ver"></b></span>
-          <button id="ytdlpCheck" class="small" data-i18n="update_now"></button>
-          <span id="ytdlpStatus" class="muted" style="font-size:12.5px"></span></div>
-        <span class="muted" style="font-size:12.5px" data-i18n="engine_hint"></span></div>
-      <div class="f s6"><label data-i18n="app"></label>
-        <div class="setrow"><span>YT Saver <b id="appver"></b></span>
+      </section>
+      <section class="set">
+        <div class="set-h"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></span><h4 data-i18n="engine"></h4></div>
+        <p class="note" data-i18n="engine_hint"></p>
+        <div class="setrow spread"><span class="ver">yt-dlp <b id="ver"></b></span>
+          <span class="setrow"><span id="ytdlpStatus" class="note"></span>
+          <button id="ytdlpCheck" class="small" data-i18n="update_now"></button></span></div>
+      </section>
+      <section class="set">
+        <div class="set-h"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span><h4 data-i18n="app"></h4><span class="side ver"><b id="appver"></b></span></div>
+        <div class="setrow">
           <button id="mkShortcuts" class="small" data-i18n="make_shortcuts"></button>
           <button id="rmShortcuts" class="small" data-i18n="remove_shortcuts"></button>
           <button id="openData" class="small" data-i18n="open_data"></button>
-          <span id="appStatus" class="muted" style="font-size:12.5px"></span></div></div>
-      <div class="f s6"><label data-i18n="browser"></label>
-        <span class="note" data-i18n="browser_hint"></span>
-        <div class="setrow" style="margin-top:6px">
+          <span id="appStatus" class="note"></span></div>
+      </section>
+      <section class="set">
+        <div class="set-h"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span><h4 data-i18n="browser"></h4><span id="protoStatus" class="side status"></span></div>
+        <p class="note" data-i18n="browser_hint"></p>
+        <div class="setrow">
           <button id="protoOn" class="small" data-i18n="proto_on"></button>
           <button id="protoOff" class="small hidden" data-i18n="proto_off"></button>
-          <span id="protoStatus" class="note"></span></div>
-        <div id="bmRow" class="setrow hidden" style="margin-top:8px">
-          <a id="bmLink" class="bm" href="#" draggable="true">⬇ YT Saver</a>
-          <span class="note" data-i18n="bm_drag"></span>
-          <button id="bmCopy" class="small" data-i18n="bm_copy"></button>
-          <span id="bmStatus" class="note"></span></div></div>
-      <div class="f s6"><label data-i18n="sources"></label>
-        <span class="muted" style="font-size:12.5px" data-i18n="sources_hint"></span>
-        <div class="setrow" style="margin-top:6px"><span>Discogs</span>
+          <button id="bmCopy" class="small hidden" data-i18n="bm_copy"></button></div>
+        <p id="bmStatus" class="note" style="margin:10px 0 0"></p>
+      </section>
+      <section class="set">
+        <div class="set-h"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></svg></span><h4 data-i18n="sources"></h4><span id="discogsStatus" class="side"></span></div>
+        <p class="note" data-i18n="sources_hint"></p>
+        <div class="setrow"><span>Discogs</span>
           <input id="discogsToken" type="password" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px" data-i18n-ph="discogs_ph">
           <button id="discogsSave" class="small" data-i18n="save"></button>
-          <button id="discogsHow" class="small" data-i18n="discogs_how"></button>
-          <span id="discogsStatus" class="muted" style="font-size:12.5px"></span></div></div>
+          <button id="discogsHow" class="small" data-i18n="discogs_how"></button></div>
+      </section>
     </div>
   </details>
 </div>

@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.1 — 2026-12-02
+
+- **Fix:** clicking the browser bookmark while the app was open could show "YT Saver is already running" and leave the
+  window unresponsive (most often when the link arrived twice, e.g. a double click). A second start now hands its link
+  over at once, before loading anything, and the window is brought forward without waiting on it.
+- Switching the language now also translates the track list, status messages and download progress that were
+  already shown.
+- ⚙ Settings: each group is a card of its own with an icon; status and version are shown next to the heading.
+- The "drag this button" bookmark (dragging out of the app window does not work) is replaced by **Copy bookmark code**.
+
 ## v2.1.0 — 2026-12-02
 
 - **Trim:** ✂ *Trim* keeps only a part of the video (From / To, or drag the handles). Audio is cut without

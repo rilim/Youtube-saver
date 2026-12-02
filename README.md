@@ -57,9 +57,9 @@ A portable desktop app for Windows 10/11 — nothing to install, everything incl
    becomes a separate file in a folder named after the album).
 5. Choose **Save to** folder → **Convert and save** → **Open folder**.
 
-**Send from the browser:** in **⚙ Settings → Send from the browser** click **Enable**, then drag the
-**⬇ YT Saver** button to your browser's bookmarks bar (or use **Copy code** and paste it as a new bookmark's URL).
-On a video page click that bookmark; the first time the browser asks whether to open YT Saver.
+**Send from the browser:** in **⚙ Settings → Send from the browser** click **Enable**, then **Copy bookmark code**.
+In your browser, bookmark any page (Ctrl+D), edit that bookmark and paste the code as its address (URL); name it
+"⬇ YT Saver". On a video page click that bookmark; the first time the browser asks whether to open YT Saver.
 
 **Sites that require sign-in** (e.g. Vimeo, private posts): in **⚙ Settings** pick the browser you are signed in with.
 Firefox works best; Chrome/Edge must be closed while downloading.
@@ -176,9 +176,9 @@ Nieko diegti nereikia: viskas viename aplanke.
    įklijuotą takelių sąrašą `00:00 Atlikėjas - Daina`; kiekvienas takelis – atskiras failas aplanke albumo vardu).
 5. **Išsaugoti į** → **Konvertuoti ir išsaugoti** → **Atidaryti aplanką**.
 
-**Siuntimas iš naršyklės:** ⚙ Nustatymuose → *Siųsti iš naršyklės* spauskite **Įjungti** ir nutempkite mygtuką
-**⬇ YT Saver** į naršyklės žymių juostą (arba **Kopijuoti kodą** ir įklijuokite jį kaip naujos žymės adresą).
-Vaizdo įrašo puslapyje spustelėkite šią žymę – pirmą kartą naršyklė paklaus, ar leisti atidaryti YT Saver.
+**Siuntimas iš naršyklės:** ⚙ Nustatymuose → *Siųsti iš naršyklės* spauskite **Įjungti**, tada **Kopijuoti žymės kodą**.
+Naršyklėje pažymėkite bet kurį puslapį (Ctrl+D), redaguokite šią žymę ir į jos adreso (URL) lauką įklijuokite kodą;
+pavadinkite „⬇ YT Saver“. Vaizdo įrašo puslapyje spustelėkite šią žymę – pirmą kartą naršyklė paklaus, ar leisti atidaryti YT Saver.
 
 Paleidus programą dar kartą, kai ji jau veikia, tiesiog parodomas jau atidarytas langas.
 Svetainėms, kurioms reikia prisijungimo (pvz. Vimeo), ⚙ Nustatymuose pasirinkite naršyklę, kurioje esate prisijungę.

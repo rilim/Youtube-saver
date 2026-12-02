@@ -22,6 +22,10 @@ const fmtTime = s => {  // seconds -> "m:ss" / "h:mm:ss" (+ tenths when not whol
 };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
+// texts set from code: remembered so that switching the language can redraw them
+const LIVE = new Map();
+const live = (el, fn) => { LIVE.set(el, fn); el.textContent = fn(); };
+
 function showErr(el, key, detail, hint) {
   if (!key && !detail) { el.classList.add('hidden'); return; }
   el.innerHTML = esc(key ? t(key) : '') + (detail ? (key ? ': ' : '') + esc(detail) : '') + (hint ? `<small>${esc(t('update_hint'))}</small>` : '');
@@ -64,7 +68,7 @@ function renderStatus(s) {
     $('#updResultText').textContent = s.update_result === 'ok' ? `${t('upd_done')} v${s.app_version}` : t('upd_failed');
     $('#updResult').classList.remove('hidden');
   }
-  $('#discogsStatus').textContent = s.discogs_error === 'token' ? t('discogs_bad') : '';
+  live($('#discogsStatus'), () => s.discogs_error === 'token' ? t('discogs_bad') : '');
   $('#ytdlpUpd').classList.toggle('hidden', !s.ytdlp_ready);
   if (s.ytdlp_ready) $('#ytdlpUpdText').textContent = `${t('ytdlp_ready')} (${s.ytdlp_ready}) – ${t('ytdlp_ready2')}`;
   $('#ytdlpCheck').disabled = !!s.ytdlp_checking;
@@ -99,18 +103,18 @@ $('#appUpdGo').onclick = async () => {
 $('#updResultClose').onclick = () => $('#updResult').classList.add('hidden');
 $('#discogsSave').onclick = async () => {
   const c = await api('/api/config', {discogs_token: $('#discogsToken').value}).catch(() => null);
-  $('#discogsStatus').textContent = c ? (c.discogs_token ? t('discogs_saved') : t('discogs_removed')) : '';
+  live($('#discogsStatus'), () => c ? (c.discogs_token ? t('discogs_saved') : t('discogs_removed')) : '');
 };
 $('#discogsHow').onclick = () => api('/api/open-url', {page: 'discogs'});
 $('#openData').onclick = () => api('/api/open-data', {});
 $('#mkShortcuts').onclick = async () => {
   const {created} = await api('/api/shortcuts', {}).catch(() => ({created: []}));
-  $('#appStatus').textContent = created.length ? t('shortcuts_done') : t('shortcuts_failed');
+  live($('#appStatus'), () => created.length ? t('shortcuts_done') : t('shortcuts_failed'));
 };
 $('#rmShortcuts').onclick = async () => {
   if (!confirm(t('remove_confirm'))) return;
   const {removed} = await api('/api/shortcuts-remove', {}).catch(() => ({removed: []}));
-  $('#appStatus').textContent = removed.length ? t('shortcuts_removed') : t('shortcuts_none');
+  live($('#appStatus'), () => removed.length ? t('shortcuts_removed') : t('shortcuts_none'));
   state.cfg.protocol_on = false; renderProto();
 };
 // browser link: ytsaver:// registered in Windows + a bookmarklet that opens the current page with it
@@ -118,35 +122,37 @@ const BOOKMARKLET = "javascript:location.href='ytsaver://open?url='+encodeURICom
 function renderProto() {
   const on = !!state.cfg.protocol_on;
   $('#protoOn').classList.toggle('hidden', on); $('#protoOff').classList.toggle('hidden', !on);
-  $('#bmRow').classList.toggle('hidden', !on);
+  $('#bmCopy').classList.toggle('hidden', !on);
+  live($('#protoStatus'), () => on ? t('proto_done') : '');  // shown next to the heading while enabled
+  $('#protoStatus').classList.add('status'); if (!on) live($('#bmStatus'), () => '');
 }
 async function setProto(on) {
   const r = await api('/api/protocol', {on}).catch(() => ({ok: false}));
   state.cfg.protocol_on = !!r.protocol_on; renderProto();
-  $('#protoStatus').textContent = on ? (r.ok ? t('proto_done') : t('proto_failed')) : t('proto_removed');
+  if (on && !r.ok) { live($('#protoStatus'), () => t('proto_failed')); $('#protoStatus').classList.remove('status'); }
 }
 $('#protoOn').onclick = () => setProto(true);
 $('#protoOff').onclick = () => setProto(false);
-$('#bmLink').href = BOOKMARKLET;
-$('#bmLink').onclick = e => { e.preventDefault(); $('#bmStatus').textContent = t('bm_click'); };
 $('#bmCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(BOOKMARKLET); }
   catch {
     const ta = Object.assign(document.createElement('textarea'), {value: BOOKMARKLET});
     document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
   }
-  $('#bmStatus').textContent = t('bm_copied');
+  live($('#bmStatus'), () => t('bm_copied'));
 };
 async function firstRun(shortcuts) {
   $('#firstRun').classList.add('hidden');
   const {created} = await api('/api/first-run', {shortcuts}).catch(() => ({created: []}));
-  if (shortcuts) $('#appStatus').textContent = created.length ? t('shortcuts_done') : t('shortcuts_failed');
+  if (shortcuts) live($('#appStatus'), () => created.length ? t('shortcuts_done') : t('shortcuts_failed'));
 }
 $('#frYes').onclick = () => firstRun(true);
 $('#frNo').onclick = () => firstRun(false);
 function updateDest() { $('#dest').value = state.cfg[state.mode + '_dir'] || ''; }
 $$('.lang button').forEach(b => b.onclick = () => {
   LANG = b.dataset.lang; applyI18n(); renderBadge(); renderStatus(state.cfg); if (state.cands.length || state.info) renderCands();
+  if (state.info) { renderTrim(); renderParts(); }
+  LIVE.forEach((fn, el) => el.textContent = fn());
   api('/api/config', {lang: LANG});
 });
 $('#cookies').onchange = () => api('/api/config', {cookies: $('#cookies').value});
@@ -243,7 +249,10 @@ async function lookup() {
     initCut(j, url);
     $('#result').classList.remove('hidden'); $('#prog').classList.add('hidden'); showErr($('#dlErr'));
   } catch (e) { showErr($('#infoErr'), e.key, e.message, e.key === 'err_fetch'); }
-  finally { $('#go').disabled = false; $('#go').textContent = t('search'); }
+  finally {
+    $('#go').disabled = false; $('#go').textContent = t('search');
+    if (state.again) { state.again = false; if ($('#url').value.trim() !== url) lookup(); }  // a link came in meanwhile
+  }
 }
 $('#go').onclick = lookup;
 $('#url').addEventListener('keydown', e => { if (e.key === 'Enter') lookup(); });
@@ -293,7 +302,7 @@ function initCut(j, url) {
   const dur = Math.floor(j.video.duration || 0);
   state.parts = (j.chapters || []).map(p => ({...p, on: true}));
   $('#cutMode button[data-cut=trim]').disabled = !dur;
-  $('#tlText').value = ''; $('#tlStatus').textContent = ''; $('#cutExact').checked = false;
+  $('#tlText').value = ''; live($('#tlStatus'), () => ''); $('#cutExact').checked = false;
   $('#tlBox').open = !state.parts.length;
   ['#rStart', '#rEnd'].forEach(s => $(s).max = dur);
   const st = Math.min(linkStart(url), Math.max(0, dur - 1));
@@ -349,9 +358,9 @@ $('#tlUse').onclick = async () => {
   const text = $('#tlText').value.trim(); if (!text) return;
   const artist = state.mode === 'audio' ? ($('[data-k=album_artist]').value || $('[data-k=artist]').value) : state.info.video.channel;
   const {parts} = await api('/api/tracklist', {text, duration: state.info.video.duration, artist, channel: state.info.video.channel}).catch(() => ({parts: []}));
-  if (!parts.length) { $('#tlStatus').textContent = t('tl_nothing'); return; }
+  if (!parts.length) { live($('#tlStatus'), () => t('tl_nothing')); return; }
   state.parts = parts.map(p => ({...p, on: true}));
-  $('#tlStatus').textContent = t('tl_done').replace('%n', parts.length);
+  live($('#tlStatus'), () => t('tl_done').replace('%n', parts.length));
   renderParts();
 };
 // the cut options sent with a download (or an error key when they are not valid)
@@ -380,20 +389,20 @@ $('#dl').onclick = async () => {
        metadata: {title: $('#vName').value.trim() || v.title, artist: v.channel, album_artist: v.channel,
                   year: (v.upload_date || '').slice(0, 4), description: v.description, cover_url: v.thumbnail}};
   $('#dl').disabled = true; showErr($('#dlErr')); $('#prog').classList.remove('hidden'); $('#openFolder').classList.add('hidden');
-  $('#bar').style.width = '0'; $('#stage').textContent = t('st_starting'); $('#stage').className = ''; $('#detail').textContent = '';
+  $('#bar').style.width = '0'; live($('#stage'), () => t('st_starting')); $('#stage').className = ''; $('#detail').textContent = '';
   try {
     const {job} = await api('/api/download', body); state.job = job;
     state.cfg[state.mode + '_dir'] = dest;
     while (true) {
       await new Promise(r => setTimeout(r, 600));
       const p = await api('/api/progress/' + job);
-      $('#bar').style.width = (p.percent || 0) + '%'; $('#stage').textContent = t('st_' + p.stage);
+      $('#bar').style.width = (p.percent || 0) + '%'; live($('#stage'), () => t('st_' + p.stage));
       $('#detail').textContent = p.stage === 'downloading' ? [Math.round(p.percent || 0) + '%', p.detail].filter(Boolean).join(' · ')
         : p.stage === 'cutting' ? p.detail || '' : '';
       if (p.error) { const e = new Error(p.error); e.key = 'st_error'; throw e; }
       if (p.done) {
         $('#stage').className = 'done';
-        $('#stage').textContent = p.count ? `${t('saved')}: ${p.filename} (${t('files')}: ${p.count})` : `${t('saved')}: ${p.filename}`;
+        live($('#stage'), () => p.count ? `${t('saved')}: ${p.filename} (${t('files')}: ${p.count})` : `${t('saved')}: ${p.filename}`);
         $('#detail').textContent = fmtSize(p.size); $('#openFolder').classList.remove('hidden');
         break;
       }
@@ -406,7 +415,8 @@ $('#openFolder').onclick = () => api('/api/open-folder/' + state.job, {});
 // a link handed over by a second start of the app or by the browser (ytsaver://)
 window.openUrl = url => {
   $('#url').value = url; window.scrollTo(0, 0);
-  if (!$('#dl').disabled) lookup();  // a download is running: just leave the link in the box
+  if ($('#dl').disabled) return;  // a download is running: just leave the link in the box
+  if ($('#go').disabled) state.again = true; else lookup();  // a lookup is running: look this one up next
 };
 
 loadConfig().then(() => {

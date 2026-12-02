@@ -4,7 +4,7 @@ native window (pywebview / Edge WebView2).
 """
 from __future__ import annotations
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 import json
 import os
@@ -21,6 +21,11 @@ from pathlib import Path
 import paths
 from paths import CONFIG_FILE, FROZEN, RES_DIR, TMP
 
+import desktop  # noqa: E402 – light: ctypes, json, urllib
+
+if __name__ == "__main__":
+    desktop.single_instance(sys.argv)  # a second start hands its link to the running copy and ends here
+
 paths.migrate_old_config()
 
 import netfix  # noqa: E402
@@ -34,7 +39,6 @@ yt_dlp, YTDLP_SOURCE = ytdlp_update.load()  # newest downloaded yt-dlp, else the
 from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
 
 import cutting  # noqa: E402
-import desktop  # noqa: E402
 import selfupdate  # noqa: E402
 import updates  # noqa: E402
 import metadata  # noqa: E402
@@ -652,19 +656,8 @@ def find_tools():
 
 def main():
     browser_mode = "--browser" in sys.argv or os.environ.get("YTSAVER_BROWSER")
-    url_arg = updates.link_from_args(sys.argv[1:])  # a link, also from the browser (ytsaver://open?url=...)
-
-    first = desktop.claim_instance()
-    if not first and "--restarted" in sys.argv:
-        for _ in range(50):  # the old copy is closing – wait for it
-            time.sleep(0.2)
-            if desktop.claim_instance():
-                first = True
-                break
-    if not first:
-        if not desktop.notify_running(url_arg):
-            desktop.message_box("YT Saver is already running. / YT Saver jau paleista.")
-        return
+    url_arg = desktop.link_from_args(sys.argv[1:])  # a link, also from the browser (ytsaver://open?url=...)
+    desktop.single_instance(sys.argv)  # normally done already at start (then it only confirms)
 
     setup_logging()  # only the running copy owns the log
     STATE["update_result"] = "ok" if "--updated" in sys.argv else "failed" if "--update-failed" in sys.argv else ""
