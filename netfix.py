@@ -7,7 +7,7 @@ from pathlib import Path
 
 import certifi
 
-BUNDLE = Path(__file__).resolve().parent / "tmp_ca_bundle.pem"
+from paths import CA_BUNDLE as BUNDLE
 
 
 def apply():

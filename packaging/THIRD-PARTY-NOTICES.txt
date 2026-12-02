@@ -1,0 +1,22 @@
+YT Saver bundles the following third-party software. Each component remains under its own license.
+
+- Python (PSF License) - https://www.python.org/
+- yt-dlp (Unlicense) and yt-dlp-ejs (Unlicense / MIT) - https://github.com/yt-dlp/yt-dlp
+- FFmpeg (GPL v3 build, provided by the static-ffmpeg project) - https://ffmpeg.org/
+  Binaries: https://github.com/zackees/static_ffmpeg . Source code of FFmpeg: https://ffmpeg.org/download.html
+  bin\ffmpeg.exe and bin\ffprobe.exe are separate programs called by YT Saver.
+- Deno (MIT) - https://deno.com/ - bin\deno.exe, used to solve YouTube's JavaScript challenges.
+- Flask, Werkzeug, Jinja2, itsdangerous, click, MarkupSafe (BSD-3-Clause) - https://palletsprojects.com/
+- pywebview (BSD-3-Clause) - https://pywebview.flowrl.com/
+- pythonnet (MIT), clr_loader (MIT), cffi (MIT)
+- Microsoft Edge WebView2 (uses the runtime that is part of Windows)
+- mutagen (GPL v2+) - https://github.com/quodlibet/mutagen
+- Pillow (MIT-CMU) - https://python-pillow.org/
+- requests (Apache 2.0), urllib3 (MIT), certifi (MPL 2.0), idna (BSD), charset-normalizer (MIT)
+- curl_cffi (MIT) and libcurl-impersonate (MIT) - https://github.com/lexiforest/curl_cffi
+- websockets (BSD-3-Clause), Brotli (MIT), pycryptodomex (BSD / Public Domain)
+
+The full license texts are available at the links above.
+
+YT Saver source code: https://github.com/rilim/Youtube-saver (MIT). Because the portable build includes
+GPL components (mutagen, FFmpeg), the complete corresponding source is available at the links above.

@@ -1,11 +1,10 @@
-"""YT Saver – vietinė programa audio (MP3 320 kbps / M4A) ir video atsisiuntimui iš YouTube
-ir kitų svetainių, su automatiškai užpildomais metaduomenimis.
-
-Paleidimas: „YT Saver“ nuoroda darbalaukyje arba start.bat
+"""YT Saver – desktop app for saving audio (MP3 320 kbps / M4A) and video from YouTube and other
+sites, with metadata filled in automatically. A local Flask server drives the UI shown in a
+native window (pywebview / Edge WebView2).
 """
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 import json
 import os
@@ -19,31 +18,41 @@ import uuid
 import webbrowser
 from pathlib import Path
 
+import paths
+from paths import CONFIG_FILE, FROZEN, RES_DIR, TMP
+
+paths.migrate_old_config()
+
 import netfix  # noqa: E402
 
-netfix.apply()  # įmonės tinklo sertifikatai (prieš importuojant tinklo bibliotekas)
+netfix.apply()  # corporate TLS inspection: trust the Windows certificate store
 
-import static_ffmpeg  # noqa: E402
-import yt_dlp  # noqa: E402
+import ytdlp_update  # noqa: E402
+
+yt_dlp, YTDLP_SOURCE = ytdlp_update.load()  # newest downloaded yt-dlp, else the bundled one
+
 from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
 
-from metadata import guess_artist_title, search_all
-from tagging import load_cover, tag_mp3, tag_mp4
+import desktop  # noqa: E402
+import updates  # noqa: E402
+from metadata import HTTP, guess_artist_title, search_all  # noqa: E402
+from tagging import load_cover, tag_mp3, tag_mp4  # noqa: E402
 
-BASE = Path(__file__).resolve().parent
-TMP = BASE / "tmp"
-CONFIG_FILE = BASE / "config.json"
 PORT = int(os.environ.get("YTSAVER_PORT", "5005"))
 
 app = Flask(__name__, static_folder=None)
 JOBS: dict[str, dict] = {}
 FFMPEG_DIR = ""
+DENO = ""
+STATE = {"port": PORT, "ytdlp_ready": "", "ytdlp_error": "", "ytdlp_checking": False,
+         "app_update": None, "desktop": False}
 
 
 # ---------------------------------------------------------------- config ----
 def load_config() -> dict:
     default_dir = str(Path.home() / "Downloads")
-    cfg = {"lang": "lt", "audio_dir": default_dir, "video_dir": default_dir, "cookies": ""}
+    cfg = {"lang": "lt", "audio_dir": default_dir, "video_dir": default_dir, "cookies": "",
+           "first_run_done": False, "ytdlp_checked": 0, "app_checked": 0, "app_latest": None}
     try:
         cfg.update(json.loads(CONFIG_FILE.read_text("utf-8")))
     except (OSError, ValueError):
@@ -51,11 +60,17 @@ def load_config() -> dict:
     return cfg
 
 
+CONFIG_LOCK = threading.Lock()
+
+
 def save_config(**changes) -> dict:
-    cfg = load_config()
-    cfg.update(changes)
-    CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
-    return cfg
+    with CONFIG_LOCK:
+        cfg = load_config()
+        cfg.update(changes)
+        tmp = CONFIG_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+        os.replace(tmp, CONFIG_FILE)
+        return cfg
 
 
 PICKER_CODE = r"""
@@ -68,7 +83,11 @@ sys.stdout.write(p or '')
 
 
 def pick_folder(initial: str, title: str) -> str:
-    """Atidaro Windows aplanko pasirinkimo langą (atskirame procese – patikimiausia)."""
+    """Windows folder dialog: native one of the app window, or tkinter when running in a browser."""
+    if desktop.WINDOW is not None:
+        return desktop.pick_folder(initial)
+    if FROZEN:
+        return ""
     r = subprocess.run([sys.executable, "-c", PICKER_CODE, initial, title],
                        capture_output=True, text=True, encoding="utf-8",
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -78,7 +97,8 @@ def pick_folder(initial: str, title: str) -> str:
 # ---------------------------------------------------------------- yt-dlp ----
 def ydl_base_opts() -> dict:
     opts = {"quiet": True, "no_warnings": True, "noplaylist": True,
-            "ffmpeg_location": FFMPEG_DIR, "js_runtimes": {"deno": {}, "node": {}}}
+            "ffmpeg_location": FFMPEG_DIR,
+            "js_runtimes": {"deno": {"path": DENO}} if DENO else {"deno": {}, "node": {}}}
     browser = load_config().get("cookies")
     if browser in ("firefox", "edge", "chrome"):  # prisijungimas prie svetainių per naršyklę
         opts["cookiesfrombrowser"] = (browser,)
@@ -182,19 +202,50 @@ def run_job(job_id: str, url: str, mode: str, opts: dict, md: dict, dest: Path):
 
 
 # ------------------------------------------------------------------- API ----
+@app.before_request
+def guard():
+    """Only this app may talk to the server: right Host (no DNS rebinding) and, for changes,
+    a custom header that web pages cannot send cross-origin without permission."""
+    if request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+        abort(403)
+    if request.method == "POST" and request.headers.get("X-YTSaver") != "1":
+        abort(403)
+
+
+@app.after_request
+def no_cache(resp):
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.get("/")
 def index():
-    return send_from_directory(BASE / "static", "index.html")
+    return send_from_directory(RES_DIR / "static", "index.html")
 
 
 @app.get("/static/<path:p>")
 def static_files(p):
-    return send_from_directory(BASE / "static", p)
+    return send_from_directory(RES_DIR / "static", p)
+
+
+def public_state() -> dict:
+    cfg = load_config()
+    return {"ytdlp_version": yt_dlp.version.__version__, "ytdlp_source": YTDLP_SOURCE,
+            "ytdlp_ready": STATE["ytdlp_ready"], "ytdlp_checking": STATE["ytdlp_checking"],
+            "ytdlp_error": STATE["ytdlp_error"], "app_version": __version__,
+            "app_update": updates.newer(cfg.get("app_latest"), __version__), "desktop": STATE["desktop"],
+            "portable": FROZEN, "from_temp": paths.running_from_temp(),
+            "first_run": not cfg.get("first_run_done"), "data_dir": str(paths.DATA_DIR)}
 
 
 @app.get("/api/config")
 def api_config():
-    return jsonify(load_config() | {"ytdlp_version": yt_dlp.version.__version__, "app_version": __version__})
+    return jsonify(load_config() | public_state())
+
+
+@app.get("/api/status")
+def api_status():
+    return jsonify(public_state())
 
 
 @app.post("/api/config")
@@ -307,26 +358,202 @@ def api_open_folder(job_id):
 
 @app.post("/api/shutdown")
 def api_shutdown():
-    threading.Timer(0.3, lambda: os._exit(0)).start()
+    threading.Timer(0.3, quit_app).start()
     return jsonify(ok=True)
 
 
+@app.post("/api/focus")
+def api_focus():
+    """A second start of the app (or, later, the browser extension) asks us to come forward."""
+    desktop.focus((request.json or {}).get("url", ""))
+    return jsonify(ok=True)
+
+
+@app.post("/api/first-run")
+def api_first_run():
+    made = updates.create_shortcuts() if (request.json or {}).get("shortcuts") else []
+    save_config(first_run_done=True)
+    return jsonify(created=made)
+
+
+@app.post("/api/shortcuts")
+def api_shortcuts():
+    return jsonify(created=updates.create_shortcuts())
+
+
+@app.post("/api/open-release")
+def api_open_release():
+    latest = updates.newer(load_config().get("app_latest"), __version__)
+    os.startfile((latest or {}).get("url") or updates.RELEASES_URL)  # noqa: S606 – fixed GitHub URL
+    return jsonify(ok=True)
+
+
+@app.post("/api/open-data")
+def api_open_data():
+    os.startfile(paths.DATA_DIR)  # noqa: S606
+    return jsonify(ok=True)
+
+
+@app.post("/api/ytdlp-update")
+def api_ytdlp_update():
+    if not STATE["ytdlp_checking"]:
+        threading.Thread(target=ytdlp_check, daemon=True).start()
+    return jsonify(public_state() | {"ytdlp_checking": True})
+
+
+@app.post("/api/restart")
+def api_restart():
+    threading.Timer(0.3, restart_app).start()
+    return jsonify(ok=True)
+
+
+# --------------------------------------------------------- background ----
+def ytdlp_check():
+    STATE.update(ytdlp_checking=True, ytdlp_error="")
+    try:
+        res = ytdlp_update.update(HTTP, yt_dlp.version.__version__)
+        if res["status"] == "ready":
+            STATE["ytdlp_ready"] = res["version"]
+        save_config(ytdlp_checked=time.time())
+    except Exception as e:  # noqa: BLE001 – offline etc.: the current version keeps working
+        STATE["ytdlp_error"] = str(e)[:200]
+    finally:
+        STATE["ytdlp_checking"] = False
+
+
+def app_check():
+    try:
+        latest = updates.latest_release(HTTP)
+        save_config(app_checked=time.time(), app_latest=latest)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def background_checks():
+    time.sleep(3)
+    cfg = load_config()
+    if ytdlp_update.due():
+        ytdlp_check()
+    if time.time() - cfg.get("app_checked", 0) > updates.CHECK_EVERY:
+        app_check()
+
+
+def active_jobs() -> bool:
+    return any(not j.get("done") for j in JOBS.values())
+
+
+def cleanup():
+    shutil.rmtree(TMP, ignore_errors=True)
+    try:
+        paths.INSTANCE_FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def quit_app():
+    cleanup()
+    os._exit(0)
+
+
+def restart_app():
+    """Start a fresh copy (it waits for this one to exit) and quit."""
+    cmd = [sys.executable] + ([] if FROZEN else [str(Path(__file__).resolve())]) + ["--restarted"]
+    subprocess.Popen(cmd, close_fds=True, cwd=str(paths.APP_DIR),
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+    quit_app()
+
+
+def on_window_closing():
+    if active_jobs():
+        lt = load_config().get("lang", "lt") == "lt"
+        msg = ("Vyksta atsisiuntimas. Vis tiek uždaryti YT Saver?" if lt
+               else "A download is in progress. Close YT Saver anyway?")
+        if desktop.message_box(msg, flags=0x34) != 6:  # MB_YESNO | MB_ICONWARNING -> IDYES
+            return False
+    return True
+
+
 # ------------------------------------------------------------------ main ----
-def port_in_use(port: int) -> bool:
-    with socket.socket() as s:
-        return s.connect_ex(("127.0.0.1", port)) == 0
+def free_port(preferred: int) -> int:
+    for port in (preferred, 0):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return s.getsockname()[1]
+            except OSError:
+                continue
+    raise RuntimeError("no free port")
+
+
+def setup_logging():
+    """Windowed app has no console: send output to paths.LOG_FILE."""
+    if sys.stdout is None or sys.stderr is None or FROZEN:
+        f = open(paths.LOG_FILE, "w", encoding="utf-8", buffering=1)  # noqa: SIM115
+        sys.stdout = sys.stderr = f
+
+
+def find_tools():
+    global FFMPEG_DIR, DENO
+    bin_ffmpeg = paths.BIN_DIR / "ffmpeg.exe"
+    if bin_ffmpeg.exists():
+        FFMPEG_DIR = str(paths.BIN_DIR)
+    else:  # running from source
+        import static_ffmpeg
+        static_ffmpeg.add_paths()
+        FFMPEG_DIR = str(Path(shutil.which("ffmpeg")).parent)
+    if (paths.BIN_DIR / "deno.exe").exists():
+        DENO = str(paths.BIN_DIR / "deno.exe")
+    os.environ["PATH"] = FFMPEG_DIR + os.pathsep + os.environ.get("PATH", "")
+
+
+def main():
+    browser_mode = "--browser" in sys.argv or os.environ.get("YTSAVER_BROWSER")
+    url_arg = next((a for a in sys.argv[1:] if a.startswith(("http://", "https://"))), "")
+
+    first = desktop.claim_instance()
+    if not first and "--restarted" in sys.argv:
+        for _ in range(50):  # the old copy is closing – wait for it
+            time.sleep(0.2)
+            if desktop.claim_instance():
+                first = True
+                break
+    if not first:
+        if not desktop.notify_running(url_arg):
+            desktop.message_box("YT Saver is already running. / YT Saver jau paleista.")
+        return
+
+    setup_logging()  # only the running copy owns the log
+    cleanup()
+    TMP.mkdir(parents=True, exist_ok=True)
+    find_tools()
+    port = free_port(PORT)
+    STATE["port"] = port
+    desktop.write_instance(port)
+
+    from werkzeug.serving import make_server
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=background_checks, daemon=True).start()
+
+    url = f"http://127.0.0.1:{port}/"
+    if url_arg:
+        url += "?url=" + __import__("urllib.parse").parse.quote(url_arg, safe="")
+    print(f"YT Saver {__version__} on {url} (yt-dlp {yt_dlp.version.__version__}, {YTDLP_SOURCE})")
+
+    if not browser_mode:
+        STATE["desktop"] = True
+        if desktop.run_window(url, "YT Saver", on_window_closing):
+            quit_app()  # window closed
+        STATE["desktop"] = False
+    # fallback: no WebView2 – use the default browser (quit with the ⏻ button)
+    if not os.environ.get("YTSAVER_NO_BROWSER"):
+        webbrowser.open(url)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        quit_app()
 
 
 if __name__ == "__main__":
-    url = f"http://127.0.0.1:{PORT}"
-    if port_in_use(PORT):  # programa jau veikia – tiesiog atidarom naršyklę
-        webbrowser.open(url)
-        sys.exit(0)
-    shutil.rmtree(TMP, ignore_errors=True)  # likučiai po netikėto išjungimo
-    TMP.mkdir(exist_ok=True)
-    static_ffmpeg.add_paths()
-    FFMPEG_DIR = str(Path(shutil.which("ffmpeg")).parent)
-    if not os.environ.get("YTSAVER_NO_BROWSER"):
-        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    print(f"\n  YT Saver: {url}\n  Close this window to stop / Uždarykite langą, kad sustabdytumėte\n")
-    app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)
+    main()

@@ -5,7 +5,7 @@
 <p align="center">
 Save audio and video from YouTube and ~1800 other sites — <b>MP3 320 kbps</b>, <b>M4A</b> or <b>MP4</b> —
 with album, artists, genre, year, track number and cover art filled in automatically.<br>
-A small local web app for Windows. Interface in English and Lithuanian.
+A portable desktop app for Windows 10/11 — nothing to install, everything included. Interface in English and Lithuanian.
 </p>
 
 <p align="center"><a href="#-lietuviškai">🇱🇹 Lietuviškai žemiau</a></p>
@@ -23,24 +23,24 @@ A small local web app for Windows. Interface in English and Lithuanian.
 - **Choose the save folder** (remembered separately for audio and video), then "Open folder" when done.
 - Works with YouTube, SoundCloud, Bandcamp, Facebook, Instagram, TikTok, X, Mixcloud, Dailymotion and
   [many more](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) thanks to [yt-dlp](https://github.com/yt-dlp/yt-dlp).
-- **Updates itself** once a day (yt-dlp), so it keeps working when sites change.
+- **Its own window**, with no browser and no console window. Starting it again just brings the open window to the front.
+- **Portable:** one folder, nothing to install, no administrator rights. Python, ffmpeg and Deno are included.
+- **Keeps itself working:** the download engine (yt-dlp) is checked once a day and can be updated with one click.
+  A banner tells you when a new YT Saver version is out.
 - Works behind corporate networks with TLS inspection (uses the Windows certificate store).
-- Runs only on your computer (`127.0.0.1`); nothing is uploaded anywhere.
+- Everything runs on your computer. Nothing is uploaded anywhere.
 
-## Installation (Windows 10/11)
+## Download and start
 
-1. Download **`YT-Saver-vX.Y.Z.zip`** from [Releases](https://github.com/rilim/Youtube-saver/releases/latest).
-2. Unzip it to a permanent folder, e.g. `C:\Users\<you>\YT-Saver` (not into Downloads/Temp).
-3. Double-click **`install.bat`**. It will:
-   - find Python 3.10+ (or offer to install it with `winget`),
-   - check for a JavaScript runtime needed by YouTube — Deno or Node.js (or offer to install Deno),
-   - create a private Python environment in `.venv` and install the components,
-   - download `ffmpeg`,
-   - create a **"YT Saver"** shortcut with an icon on your Desktop and in the app folder.
-4. Start it with the **YT Saver** shortcut. Your browser opens at `http://127.0.0.1:5005`.
+1. Download **`YT-Saver-vX.Y.Z-portable-win64.zip`** from [Releases](https://github.com/rilim/Youtube-saver/releases/latest).
+2. **Extract it first:** right-click the zip → **Extract All…** → choose a permanent folder, e.g. `Documents\YT Saver`.
+   Do not start the app from inside the zip.
+3. Open the folder and double-click **`YT Saver.exe`**.
+4. On the first start the app offers to create shortcuts on the **Desktop** and in the **Start menu**.
 
-> If Windows SmartScreen warns about `install.bat`, choose *More info → Run anyway*.
-> Nothing needs administrator rights.
+> **"Windows protected your PC"** (SmartScreen): click **More info → Run anyway**. The app is not code-signed.
+> It needs no administrator rights and installs nothing.
+> The window uses Microsoft Edge WebView2, which is part of Windows 10/11. If it is missing, the app opens in your browser instead.
 
 ## Usage
 
@@ -48,47 +48,78 @@ A small local web app for Windows. Interface in English and Lithuanian.
 2. **Audio** tab: check the suggested metadata, pick another match or edit fields; change the cover if you like.
 3. **Video** tab: choose the quality.
 4. Choose **Save to** folder → **Convert and save** → **Open folder**.
-5. To quit, click **⏻ Quit** (top right) or close the YT Saver window on the taskbar.
 
 **Sites that require sign-in** (e.g. Vimeo, private posts): in **⚙ Settings** pick the browser you are signed in with.
 Firefox works best; Chrome/Edge must be closed while downloading.
 
 ## Updating
 
-- **yt-dlp** (the part that talks to the websites) updates automatically once a day when you start the app.
-  To force it right away, run **`update.bat`**.
-- **YT Saver itself:** download the new release zip, unzip it over the old folder (your `config.json` settings stay),
-  and run `install.bat` again.
+- **Download engine (yt-dlp)** is the part that talks to the websites. The app checks for a new version once a day
+  and downloads it in the background; click **Restart** in the banner to start using it. To check right away:
+  **⚙ Settings → Update now**. If an update ever fails to load, the bundled version is used.
+- **YT Saver itself:** when a new version is out, a banner with a **Download** button appears. Close the app and
+  extract the new zip over the old folder. Your settings are kept.
+
+## Where are my files?
+
+| What | Where |
+|---|---|
+| The app | the folder you extracted (`YT Saver.exe`, `bin\`, `_internal\`) |
+| Settings and yt-dlp updates | `%APPDATA%\YT Saver` (⚙ Settings → *Settings folder*) |
+| Temporary downloads and log | `%LOCALAPPDATA%\YT Saver` |
+
+To remove the app, delete its folder, the shortcuts and (optionally) the two folders above.
 
 ## Good to know
 
 - YouTube stores audio at ~128–160 kbps (AAC/Opus). MP3 320 kbps guarantees no further loss and plays everywhere,
   but it cannot add quality that is not in the source. For a bit-exact copy choose **M4A**.
-- Temporary files live in `tmp\` only while downloading and are removed right after the file is saved.
+- Temporary files exist only while downloading. They are removed right after the file is saved,
+  and again at every start in case the app was closed mid-download.
 - Playlists are not supported yet — paste a link to a single video/track.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| A site worked before but fails now | Run `update.bat` |
+| A site worked before but fails now | ⚙ Settings → **Update now**, then **Restart** |
 | "Sign in to confirm you're not a bot" / "logged-in" errors | ⚙ Settings → choose your browser |
+| Red banner "started directly from the zip file" | Close the app, *Extract All…* the zip, start `YT Saver.exe` from the extracted folder |
+| SmartScreen or antivirus blocks `YT Saver.exe` | *More info → Run anyway*. On a work computer, IT may need to allow it |
 | `CERTIFICATE_VERIFY_FAILED` | Already handled via the Windows certificate store; make sure your company's root certificate is installed in Windows |
-| Port 5005 is busy | Set the environment variable `YTSAVER_PORT` to another port |
-| Start does nothing | Run `install.bat` again |
+| Anything else | Look at the log: `%LOCALAPPDATA%\YT Saver\log.txt` |
 
-## Project structure
+## For developers
+
+Run from source (Python 3.11+):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe app.py
+```
+
+Add `--browser` to use the default browser instead of the app window.
+
+Build the portable zip into `dist\` (downloads Deno; takes ffmpeg from `static-ffmpeg`):
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.venv\Scripts\python.exe build.py
+```
 
 | File | Purpose |
 |---|---|
-| `install.bat` / `install.ps1` | one-time setup |
-| `start.bat` | launcher (used by the shortcut) |
-| `update.bat` / `updater.py` | yt-dlp update (forced / daily) |
-| `app.py` | local web server: download (yt-dlp), convert (ffmpeg), save |
+| `app.py` | local server (Flask): download (yt-dlp), convert (ffmpeg), save; start-up |
+| `desktop.py` | app window (pywebview / WebView2), single instance, folder dialog |
+| `ytdlp_update.py` | yt-dlp self-update from PyPI into `%APPDATA%` |
+| `updates.py` | new-release check (GitHub), Desktop / Start menu shortcuts |
+| `paths.py` | where files live (app folder, `%APPDATA%`, `%LOCALAPPDATA%`) |
 | `metadata.py` | title parsing, Apple Music + Deezer search |
 | `tagging.py` | ID3v2.3 / MP4 tags and cover art |
 | `netfix.py` | combines certifi + Windows certificate store |
 | `static/` | user interface, translations, icon |
+| `build.py`, `packaging/` | portable build (PyInstaller) and the files added to the zip |
 
 ## Legal
 
@@ -96,22 +127,28 @@ This tool is meant for content you have the right to download — your own uploa
 material, or personal copies where your local law allows it. Many sites' Terms of Service (including YouTube's)
 prohibit downloading without permission. You are responsible for how you use it.
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). The portable build bundles third-party components under their own licenses;
+see `THIRD-PARTY-NOTICES.txt` in the zip.
 
 ---
 
 ## 🇱🇹 Lietuviškai
 
-**YT Saver** – vietinė programa, kuri iš YouTube ir ~1800 kitų svetainių išsaugo **MP3 320 kbps**, **M4A** arba **MP4**
-ir automatiškai užpildo metaduomenis: albumą, atlikėjus, žanrą, metus, takelio numerį, viršelį.
+**YT Saver** – programa Windows 10/11 kompiuteriui, kuri iš YouTube ir ~1800 kitų svetainių išsaugo **MP3 320 kbps**,
+**M4A** arba **MP4** ir automatiškai užpildo metaduomenis: albumą, atlikėjus, žanrą, metus, takelio numerį, viršelį.
+Nieko diegti nereikia: viskas viename aplanke.
 
-### Diegimas
+### Atsisiuntimas ir paleidimas
 
-1. Atsisiųskite **`YT-Saver-vX.Y.Z.zip`** iš [Releases](https://github.com/rilim/Youtube-saver/releases/latest).
-2. Išarchyvuokite į nuolatinį aplanką (pvz. `C:\Users\<jūs>\YT-Saver`, ne į „Atsisiuntimai“).
-3. Dukart spustelėkite **`install.bat`** – jis suras arba pasiūlys įdiegti Python ir Deno, įdiegs komponentus,
-   atsisiųs `ffmpeg` ir sukurs **„YT Saver“** nuorodą su ikona darbalaukyje.
-4. Paleiskite per **„YT Saver“** nuorodą – atsidarys naršyklė.
+1. Atsisiųskite **`YT-Saver-vX.Y.Z-portable-win64.zip`** iš [Releases](https://github.com/rilim/Youtube-saver/releases/latest).
+2. **Pirmiausia išskleiskite:** dešiniu pelės mygtuku spustelėkite zip → **Išskleisti viską…** (*Extract All…*) →
+   pasirinkite nuolatinį aplanką, pvz. `Dokumentai\YT Saver`. Nepaleiskite programos iš zip vidaus.
+3. Atidarykite aplanką ir dukart spustelėkite **`YT Saver.exe`**.
+4. Pirmą kartą programa pasiūlys sukurti nuorodas **darbalaukyje** ir **Start meniu**.
+
+> **„Windows apsaugojo jūsų kompiuterį“** (SmartScreen): spauskite **Daugiau informacijos → Vis tiek paleisti**.
+> Programa nepasirašyta skaitmeniniu parašu. Administratoriaus teisių nereikia, niekas nediegiama.
+> Viskas jau viduje (Python, ffmpeg, Deno), todėl nieko papildomai siųstis nereikia.
 
 ### Naudojimas
 
@@ -120,18 +157,26 @@ ir automatiškai užpildo metaduomenis: albumą, atlikėjus, žanrą, metus, tak
    („Pasirinkti paveikslėlį…“, nutempti failą arba Ctrl+V).
 3. **Video:** pasirinkite kokybę.
 4. **Išsaugoti į** → **Konvertuoti ir išsaugoti** → **Atidaryti aplanką**.
-5. Išjungti – **⏻ Išjungti** viršuje arba uždarykite programos langą užduočių juostoje.
 
+Paleidus programą dar kartą, kai ji jau veikia, tiesiog parodomas jau atidarytas langas.
 Svetainėms, kurioms reikia prisijungimo (pvz. Vimeo), ⚙ Nustatymuose pasirinkite naršyklę, kurioje esate prisijungę.
 
 ### Atnaujinimai
 
-- **yt-dlp** (komponentas, kuris „kalbasi“ su svetainėmis) atsinaujina pats kartą per dieną paleidžiant programą;
-  `update.bat` – atnaujina iškart.
-- **Pati programa:** atsisiųskite naują zip, išarchyvuokite ant seno aplanko (nustatymai išliks) ir paleiskite `install.bat`.
+- **Atsisiuntimo variklis (yt-dlp)** – komponentas, kuris „kalbasi“ su svetainėmis. Programa kartą per dieną patikrina,
+  ar yra nauja versija, ir ją parsisiunčia; juostelėje spauskite **Paleisti iš naujo**.
+  Patikrinti iškart: **⚙ Nustatymai → Atnaujinti dabar**.
+- **Pati programa** – kai išeina nauja versija, programoje atsiranda juostelė su mygtuku **Atsisiųsti**. Išjunkite
+  programą ir išskleiskite naują zip ant seno aplanko – nustatymai išliks.
+
+### Kur mano failai?
+
+- Nustatymai ir yt-dlp atnaujinimai: `%APPDATA%\YT Saver` (⚙ Nustatymai → *Nustatymų aplankas*).
+- Laikini failai ir žurnalas (log): `%LOCALAPPDATA%\YT Saver`.
+- Pašalinimas: ištrinkite programos aplanką, nuorodas ir (jei norite) abu aukščiau minėtus aplankus.
 
 ### Svarbu
 
-- YouTube garsas yra ~128–160 kbps. MP3 320 kbps nieko neprarandate, bet kokybės neprideda; tiksliausias – **M4A**.
-- Laikini failai `tmp\` aplanke ištrinami iškart po išsaugojimo.
+- YouTube garsas yra ~128–160 kbps. Su MP3 320 kbps nieko neprarandate, bet kokybės neprideda; tiksliausias – **M4A**.
+- Laikini failai ištrinami iškart po išsaugojimo.
 - Naudokite turiniui, kurį turite teisę išsisaugoti. Daugelio svetainių (ir YouTube) taisyklės atsisiuntimą be leidimo draudžia.

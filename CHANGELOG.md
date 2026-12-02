@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.0.0 — 2026-12-02
+
+YT Saver is now a portable desktop app.
+
+- **Own app window** (Edge WebView2) with icon and title, with no browser tab and no console window.
+  Starting the app again brings the open window to the front.
+- **Portable zip with everything included:** Python, ffmpeg and Deno are bundled. Nothing to install, no admin rights.
+  `install.bat`, `start.bat` and `update.bat` are gone.
+- **Settings moved to `%APPDATA%\YT Saver`**, so they survive app updates. Settings from v1 are migrated automatically.
+  Temporary files and the log now live in `%LOCALAPPDATA%\YT Saver`.
+- **In-app yt-dlp updates:** a daily background check downloads newer versions from PyPI (checksum-verified),
+  then click **Restart** to use them. **⚙ Settings → Update now** checks right away. If an update fails to load,
+  the bundled version is used.
+- **New-version banner** when a newer YT Saver release is published on GitHub.
+- **First-start help:** the app offers to create Desktop and Start menu shortcuts, and warns if it was started from inside the zip.
+- Native Windows folder dialog.
+- The local server accepts requests only from the app itself.
+
 ## v1.0.0 — 2026-12-01
 
 First public release.

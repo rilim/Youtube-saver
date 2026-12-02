@@ -14,7 +14,7 @@ function showErr(el, key, detail, hint) {
 }
 
 async function api(path, body) {
-  const r = await fetch(path, body !== undefined ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const r = await fetch(path, body !== undefined ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-YTSaver': '1'}, body: JSON.stringify(body)} : {});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || ''); e.key = j.error_key || 'err_bad_request'; throw e; }
   return j;
@@ -25,12 +25,57 @@ async function loadConfig() {
   state.cfg = await api('/api/config');
   LANG = state.cfg.lang || 'lt';
   $('#cookies').value = state.cfg.cookies || '';
-  $('#ver').textContent = state.cfg.ytdlp_version; $('#appver').textContent = 'v' + state.cfg.app_version;
-  applyI18n(); updateDest();
+  applyI18n(); updateDest(); renderStatus(state.cfg);
+  $('#quit').classList.toggle('hidden', !!state.cfg.desktop);  // the window has its own ✕
+  $('#zipWarn').classList.toggle('hidden', !state.cfg.from_temp);
+  if (state.cfg.first_run && !state.cfg.from_temp) $('#firstRun').classList.remove('hidden');
 }
+
+// ------------------------------------------------------- updates / status ----
+function renderStatus(s) {
+  Object.assign(state.cfg, s);
+  $('#ver').textContent = s.ytdlp_version; $('#appver').textContent = 'v' + s.app_version;
+  const up = s.app_update;
+  $('#appUpd').classList.toggle('hidden', !up);
+  if (up) $('#appUpdText').textContent = `${t('app_update')}: v${up.version}`;
+  $('#ytdlpUpd').classList.toggle('hidden', !s.ytdlp_ready);
+  if (s.ytdlp_ready) $('#ytdlpUpdText').textContent = `${t('ytdlp_ready')} (${s.ytdlp_ready}) – ${t('ytdlp_ready2')}`;
+  $('#ytdlpCheck').disabled = !!s.ytdlp_checking;
+  $('#ytdlpStatus').textContent = s.ytdlp_checking ? t('checking') : s.ytdlp_error ? t('update_failed')
+    : s.ytdlp_ready ? `→ ${s.ytdlp_ready}` : (state.checked ? t('up_to_date') : '');
+}
+async function pollStatus(until) {
+  for (let i = 0; i < 200; i++) {
+    const s = await api('/api/status').catch(() => null);
+    if (s) renderStatus(s);
+    if (s && until(s)) return s;
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+$('#ytdlpCheck').onclick = async () => {
+  renderStatus(await api('/api/ytdlp-update', {})); state.checked = true;
+  pollStatus(s => !s.ytdlp_checking);
+};
+$$('.restart').forEach(b => b.onclick = async () => {
+  await api('/api/restart', {}).catch(() => {});
+  document.body.innerHTML = `<div class="wrap"><div class="card"><span class="spin"></span> ${esc(t('restart_now'))}…</div></div>`;
+});
+$('#appUpdGo').onclick = () => api('/api/open-release', {});
+$('#openData').onclick = () => api('/api/open-data', {});
+$('#mkShortcuts').onclick = async () => {
+  const {created} = await api('/api/shortcuts', {}).catch(() => ({created: []}));
+  $('#appStatus').textContent = created.length ? t('shortcuts_done') : t('shortcuts_failed');
+};
+async function firstRun(shortcuts) {
+  $('#firstRun').classList.add('hidden');
+  const {created} = await api('/api/first-run', {shortcuts}).catch(() => ({created: []}));
+  if (shortcuts) $('#appStatus').textContent = created.length ? t('shortcuts_done') : t('shortcuts_failed');
+}
+$('#frYes').onclick = () => firstRun(true);
+$('#frNo').onclick = () => firstRun(false);
 function updateDest() { $('#dest').value = state.cfg[state.mode + '_dir'] || ''; }
 $$('.lang button').forEach(b => b.onclick = () => {
-  LANG = b.dataset.lang; applyI18n(); renderBadge(); if (state.cands.length || state.info) renderCands();
+  LANG = b.dataset.lang; applyI18n(); renderBadge(); renderStatus(state.cfg); if (state.cands.length || state.info) renderCands();
   api('/api/config', {lang: LANG});
 });
 $('#cookies').onchange = () => api('/api/config', {cookies: $('#cookies').value});
@@ -176,4 +221,11 @@ $('#dl').onclick = async () => {
 };
 $('#openFolder').onclick = () => api('/api/open-folder/' + state.job, {});
 
-loadConfig();
+// a link handed over by a second start of the app (or, later, the browser extension)
+window.openUrl = url => { $('#url').value = url; window.scrollTo(0, 0); lookup(); };
+
+loadConfig().then(() => {
+  const u = new URLSearchParams(location.search).get('url');
+  if (u) { history.replaceState(null, '', '/'); window.openUrl(u); }
+  setTimeout(() => pollStatus(s => !s.ytdlp_checking), 4000);  // pick up the daily background check
+});

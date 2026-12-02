@@ -5,3 +5,4 @@ requests>=2.32
 pillow>=11.0
 static-ffmpeg>=3.0
 certifi
+pywebview>=6.2
