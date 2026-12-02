@@ -4,7 +4,7 @@ native window (pywebview / Edge WebView2).
 """
 from __future__ import annotations
 
-__version__ = "2.0.3"
+__version__ = "2.1.0"
 
 import json
 import os
@@ -33,6 +33,7 @@ yt_dlp, YTDLP_SOURCE = ytdlp_update.load()  # newest downloaded yt-dlp, else the
 
 from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
 
+import cutting  # noqa: E402
 import desktop  # noqa: E402
 import selfupdate  # noqa: E402
 import updates  # noqa: E402
@@ -122,7 +123,7 @@ def best_thumbnail(info: dict) -> str:
 # ------------------------------------------------------------------ jobs ----
 def safe_name(s: str) -> str:
     import re
-    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", s).strip(" .")
+    s = re.sub(r"\s{2,}", " ", re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", s)).strip(" .")
     return s[:150] or "file"
 
 
@@ -181,21 +182,59 @@ def run_job(job_id: str, url: str, mode: str, opts: dict, md: dict, dest: Path):
         if not files:
             raise RuntimeError("Downloaded file not found")
         media = files[0]
+        ffmpeg = str(Path(FFMPEG_DIR) / "ffmpeg.exe") if FFMPEG_DIR else "ffmpeg"
+        video, exact = mode == "video", bool(opts.get("exact"))
+
+        def tag(path: Path, tags: dict, cover):
+            if path.suffix == ".mp3":
+                tag_mp3(path, tags, cover, url)
+            elif path.suffix in (".m4a", ".mp4"):
+                tag_mp4(path, tags, cover, url, is_video=video)
+
+        def file_base(tags: dict) -> str:
+            if mode == "audio":
+                return " - ".join(x for x in (tags.get("artist"), tags.get("title")) if x)
+            return tags.get("title") or "video"
+
+        parts = opts.get("split") or []
+        if parts:  # a long mix -> one file per track, in a folder of its own
+            job.update(stage="cutting", percent=0, detail="")
+            cover = load_cover(md, square=(mode == "audio"))
+            folder = unique_path(dest, safe_name(md.get("album") or md.get("title") or "mix"), "")
+            folder.mkdir(parents=True)
+            total, saved = len(parts), []
+            for i, p in enumerate(parts, 1):
+                job.update(stage="cutting", percent=round((i - 1) / total * 100, 1), detail=f"{i}/{total}")
+                rng = cutting.clean_range(p.get("start"), p.get("end"), None) or (0.0, None)
+                piece = workdir / f"part{i}{media.suffix}"
+                cutting.cut(ffmpeg, media, piece, *rng, video=video, exact=exact)
+                tags = {**md, "title": (p.get("title") or "").strip() or f"Track {i}",
+                        "artist": (p.get("artist") or "").strip() or md.get("album_artist") or md.get("artist"),
+                        "track": str(i), "track_total": str(total)}
+                if mode == "audio":
+                    tags["album"] = md.get("album") or md.get("title") or ""
+                tag(piece, tags, cover)
+                final = unique_path(folder, f"{i:02d} - " + safe_name(file_base(tags)), media.suffix)
+                shutil.move(str(piece), final)
+                saved.append(final)
+            job.update(stage="done", percent=100, done=True, file=str(folder), filename=folder.name,
+                       folder=str(folder), count=len(saved), size=sum(f.stat().st_size for f in saved))
+            return
+
+        trim = opts.get("trim") or {}
+        rng = cutting.clean_range(trim.get("start"), trim.get("end"), opts.get("duration"))
+        if rng:
+            job.update(stage="cutting", percent=100, detail="")
+            piece = workdir / f"cut{media.suffix}"
+            cutting.cut(ffmpeg, media, piece, *rng, video=video, exact=exact)
+            media = piece
 
         job.update(stage="tagging", detail="")
-        cover = load_cover(md, square=(mode == "audio"))
-        if media.suffix == ".mp3":
-            tag_mp3(media, md, cover, url)
-        elif media.suffix in (".m4a", ".mp4"):
-            tag_mp4(media, md, cover, url, is_video=(mode == "video"))
+        tag(media, md, load_cover(md, square=(mode == "audio")))
 
         job.update(stage="saving")
-        if mode == "audio":
-            base = " - ".join(x for x in (md.get("artist"), md.get("title")) if x)
-        else:
-            base = md.get("title") or "video"
         dest.mkdir(parents=True, exist_ok=True)
-        final = unique_path(dest, safe_name(base), media.suffix)
+        final = unique_path(dest, safe_name(file_base(md)), media.suffix)
         shutil.move(str(media), final)
         job.update(stage="done", percent=100, done=True, file=str(final),
                    filename=final.name, folder=str(final.parent), size=final.stat().st_size)
@@ -241,7 +280,8 @@ def public_state() -> dict:
             "portable": FROZEN, "from_temp": paths.running_from_temp(),
             "first_run": not cfg.get("first_run_done"), "data_dir": str(paths.DATA_DIR),
             "discogs_error": metadata.DISCOGS_ERROR, "can_self_update": selfupdate.can_self_update(),
-            "app_upd": dict(selfupdate.STATE), "update_result": STATE["update_result"], "busy": active_jobs()}
+            "app_upd": dict(selfupdate.STATE), "update_result": STATE["update_result"], "busy": active_jobs(),
+            "protocol_on": updates.protocol_ok()}
 
 
 @app.get("/api/config")
@@ -334,7 +374,29 @@ def api_info():
                "description": (info.get("description") or "")[:2000]},
         heights=heights, has_video=has_video, youtube_md=base_md, suggested=suggested,
         matched=matched, match_source=best["source"] if (matched or partial) else "", partial=partial,
-        partial_title=best["title"] if partial else "", candidates=candidates)
+        partial_title=best["title"] if partial else "", candidates=candidates,
+        chapters=cutting.chapter_parts(info, mix_artist(suggested["artist"] or artist, info)))
+
+
+def mix_artist(artist: str, info: dict) -> str:
+    """Artist for the tracks of a mix whose chapter names have none: the guessed artist, unless that
+    is clearly a piece of a playlist title ("[Workout] Afrobeat 2026 🔥") – then the channel."""
+    odd = any(c in "[]()|" or (ord(c) > 0x2100 and not c.isalpha()) for c in artist)  # brackets, emoji
+    if artist and len(artist) <= 40 and not odd:
+        return artist
+    return info.get("channel") or info.get("uploader") or artist
+
+
+@app.post("/api/tracklist")
+def api_tracklist():
+    """A pasted tracklist ("00:00 Artist - Song" per line) -> parts to split a mix into."""
+    data = request.json or {}
+    try:
+        duration = float(data.get("duration") or 0) or None
+    except (TypeError, ValueError):
+        duration = None
+    artist = mix_artist(str(data.get("artist", "")), {"channel": str(data.get("channel", ""))})
+    return jsonify(parts=cutting.tracklist_parts(str(data.get("text", ""))[:100_000], duration, artist))
 
 
 @app.get("/api/search")
@@ -389,7 +451,7 @@ def api_shutdown():
 
 @app.post("/api/focus")
 def api_focus():
-    """A second start of the app (or, later, the browser extension) asks us to come forward."""
+    """A second start of the app (also one started by a ytsaver:// link) asks us to come forward."""
     desktop.focus((request.json or {}).get("url", ""))
     return jsonify(ok=True)
 
@@ -408,7 +470,20 @@ def api_shortcuts():
 
 @app.post("/api/shortcuts-remove")
 def api_shortcuts_remove():
-    return jsonify(removed=updates.remove_shortcuts())
+    removed = updates.remove_shortcuts()
+    if updates.unregister_protocol():
+        removed.append("ytsaver://")
+    save_config(protocol=False)
+    return jsonify(removed=removed)
+
+
+@app.post("/api/protocol")
+def api_protocol():
+    """Turn the browser link (ytsaver://) on or off."""
+    on = bool((request.json or {}).get("on"))
+    ok = updates.register_protocol() if on else (updates.unregister_protocol() or True)
+    save_config(protocol=on and ok)
+    return jsonify(ok=ok, protocol_on=updates.protocol_ok())
 
 
 @app.post("/api/open-release")
@@ -577,7 +652,7 @@ def find_tools():
 
 def main():
     browser_mode = "--browser" in sys.argv or os.environ.get("YTSAVER_BROWSER")
-    url_arg = next((a for a in sys.argv[1:] if a.startswith(("http://", "https://"))), "")
+    url_arg = updates.link_from_args(sys.argv[1:])  # a link, also from the browser (ytsaver://open?url=...)
 
     first = desktop.claim_instance()
     if not first and "--restarted" in sys.argv:
@@ -596,6 +671,8 @@ def main():
     if FROZEN:
         threading.Thread(target=selfupdate.leftovers, daemon=True).start()
     metadata.DISCOGS_TOKEN = load_config().get("discogs_token", "")
+    if load_config().get("protocol") and not updates.protocol_ok():
+        updates.register_protocol()  # the app folder was moved: point ytsaver:// links to this copy
     cleanup()
     TMP.mkdir(parents=True, exist_ok=True)
     find_tools()

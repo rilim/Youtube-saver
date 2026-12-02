@@ -24,6 +24,9 @@ A portable desktop app for Windows 10/11 — nothing to install, everything incl
 - Pick a different match from the list, search manually, or edit any field yourself.
 - **Your own cover art:** choose an image file, drag & drop it, or paste with Ctrl+V.
 - **Choose the save folder** (remembered separately for audio and video), then "Open folder" when done.
+- **Trim:** keep only a part (e.g. skip a long intro). Audio is cut without re-encoding.
+- **Split a long mix into tracks** by its chapters or a pasted tracklist (`00:00 Artist - Song`): one tagged file per track.
+- **Send from the browser:** a "⬇ YT Saver" bookmark opens the video you are watching in the app (`ytsaver://` link).
 - Works with YouTube, SoundCloud, Bandcamp, Facebook, Instagram, TikTok, X, Mixcloud, Dailymotion and
   [many more](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) thanks to [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - **Its own window**, with no browser and no console window. Starting it again just brings the open window to the front.
@@ -50,7 +53,13 @@ A portable desktop app for Windows 10/11 — nothing to install, everything incl
 1. Paste a link — the lookup starts automatically.
 2. **Audio** tab: check the suggested metadata, pick another match or edit fields; change the cover if you like.
 3. **Video** tab: choose the quality.
-4. Choose **Save to** folder → **Convert and save** → **Open folder**.
+4. Optional – **✂ Cut**: *Trim* (From / To) or *Split into tracks* (chapters or a pasted tracklist; each track
+   becomes a separate file in a folder named after the album).
+5. Choose **Save to** folder → **Convert and save** → **Open folder**.
+
+**Send from the browser:** in **⚙ Settings → Send from the browser** click **Enable**, then drag the
+**⬇ YT Saver** button to your browser's bookmarks bar (or use **Copy code** and paste it as a new bookmark's URL).
+On a video page click that bookmark; the first time the browser asks whether to open YT Saver.
 
 **Sites that require sign-in** (e.g. Vimeo, private posts): in **⚙ Settings** pick the browser you are signed in with.
 Firefox works best; Chrome/Edge must be closed while downloading.
@@ -163,7 +172,13 @@ Nieko diegti nereikia: viskas viename aplanke.
 2. **Audio:** patikrinkite metaduomenis, pasirinkite kitą atitikmenį arba pataisykite ranka. Viršelį galite pakeisti
    („Pasirinkti paveikslėlį…“, nutempti failą arba Ctrl+V).
 3. **Video:** pasirinkite kokybę.
-4. **Išsaugoti į** → **Konvertuoti ir išsaugoti** → **Atidaryti aplanką**.
+4. Jei reikia – **✂ Iškirpimas**: *Iškirpti dalį* (Nuo / Iki) arba *Skaidyti į takelius* (pagal skyrius arba
+   įklijuotą takelių sąrašą `00:00 Atlikėjas - Daina`; kiekvienas takelis – atskiras failas aplanke albumo vardu).
+5. **Išsaugoti į** → **Konvertuoti ir išsaugoti** → **Atidaryti aplanką**.
+
+**Siuntimas iš naršyklės:** ⚙ Nustatymuose → *Siųsti iš naršyklės* spauskite **Įjungti** ir nutempkite mygtuką
+**⬇ YT Saver** į naršyklės žymių juostą (arba **Kopijuoti kodą** ir įklijuokite jį kaip naujos žymės adresą).
+Vaizdo įrašo puslapyje spustelėkite šią žymę – pirmą kartą naršyklė paklaus, ar leisti atidaryti YT Saver.
 
 Paleidus programą dar kartą, kai ji jau veikia, tiesiog parodomas jau atidarytas langas.
 Svetainėms, kurioms reikia prisijungimo (pvz. Vimeo), ⚙ Nustatymuose pasirinkite naršyklę, kurioje esate prisijungę.

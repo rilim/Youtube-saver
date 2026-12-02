@@ -13,7 +13,7 @@ EN
 Everything is included: ffmpeg, Deno and Python. Nothing else needs to be downloaded.
 Settings: %APPDATA%\YT Saver   Temporary files and log: %LOCALAPPDATA%\YT Saver
 Update the app: click "Update" in the banner that appears when a new version is out.
-Your settings are kept. Remove: Settings -> "Remove shortcuts", then delete the folder
+Your settings are kept. Remove: Settings -> "Remove shortcuts" (also removes the browser link), then delete the folder
 (and optionally the two folders above).
 
 More information: https://github.com/rilim/Youtube-saver
@@ -31,5 +31,5 @@ LT
 Viskas jau viduje: ffmpeg, Deno ir Python. Nieko papildomai siustis nereikia.
 Nustatymai: %APPDATA%\YT Saver   Laikini failai ir zurnalas: %LOCALAPPDATA%\YT Saver
 Atnaujinimas: kai isleidziama nauja versija, juosteleje spauskite "Atnaujinti" - nustatymai islieka.
-Pasalinimas: Nustatymai -> "Pasalinti nuorodas", tada istrinkite aplanka
+Pasalinimas: Nustatymai -> "Pasalinti nuorodas" (pasalina ir rysi su narsykle), tada istrinkite aplanka
 (ir, jei norite, abu aukscia minetus aplankus).

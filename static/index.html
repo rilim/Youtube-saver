@@ -81,6 +81,31 @@
   .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:10}
   .modal .card{max-width:480px;margin:0}
   .modal h3{margin:0 0 8px}
+  .seg{margin:0}.seg button{padding:6px 14px;font-size:13.5px}
+  .range2{position:relative;height:28px;margin:6px 0 14px}
+  .range2 .track,.range2 .sel{position:absolute;top:12px;height:4px;border-radius:4px}
+  .range2 .track{left:0;right:0;background:var(--panel2);border:1px solid var(--line)}
+  .range2 .sel{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+  .range2 input{position:absolute;inset:0;width:100%;height:28px;margin:0;padding:0;background:none;border:0;
+       pointer-events:none;-webkit-appearance:none;appearance:none}
+  .range2 input::-webkit-slider-runnable-track{background:none;border:0}
+  .range2 input::-webkit-slider-thumb{pointer-events:auto;-webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+       background:#fff;border:3px solid var(--accent);cursor:grab}
+  .range2 input::-moz-range-thumb{pointer-events:auto;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+  .trimrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 14px}
+  .lenval{padding:10px 0;font-variant-numeric:tabular-nums}
+  .parts{display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;margin:10px 0}
+  .part{display:grid;grid-template-columns:22px 130px 1fr 1.4fr;gap:8px;align-items:center}
+  .part input[type=checkbox]{width:auto}
+  .part input:not([type]){padding:6px 10px}
+  .part .tm{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .part.head{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .part.off input:not([type]){opacity:.45}
+  textarea{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;
+       padding:10px 12px;font:13.5px/1.5 Consolas,"Segoe UI",monospace;outline:none;resize:vertical;margin:8px 0}
+  .note{font-size:12.5px;color:var(--muted)}
+  a.bm{display:inline-block;text-decoration:none;color:#fff;font-weight:600;padding:6px 12px;border-radius:10px;font-size:13px;
+       background:linear-gradient(135deg,var(--accent),var(--accent2));cursor:grab}
   @media (max-width:760px){.meta{grid-template-columns:1fr}.video{flex-direction:column;align-items:flex-start}
     .grid{grid-template-columns:repeat(2,1fr)}.s3,.s4,.s6{grid-column:span 2}}
 </style>
@@ -174,6 +199,34 @@
       </div>
     </div>
 
+    <div class="card" id="cutCard">
+      <div class="sect"><h3 data-i18n="cut_title"></h3>
+        <div class="tabs seg" id="cutMode">
+          <button data-cut="none" class="on" data-i18n="cut_none"></button>
+          <button data-cut="trim" data-i18n="cut_trim"></button>
+          <button data-cut="split" data-i18n="cut_split"></button>
+        </div></div>
+      <div id="trimBox" class="hidden">
+        <div class="range2"><div class="track"></div><div class="sel" id="rSel"></div>
+          <input type="range" id="rStart" min="0" step="1"><input type="range" id="rEnd" min="0" step="1"></div>
+        <div class="trimrow">
+          <div class="f"><label data-i18n="cut_from"></label><input id="tStart" placeholder="0:00"></div>
+          <div class="f"><label data-i18n="cut_to"></label><input id="tEnd"></div>
+          <div class="f"><label data-i18n="cut_len"></label><div id="tLen" class="lenval"></div></div>
+        </div>
+      </div>
+      <div id="splitBox" class="hidden">
+        <div class="note" id="splitHint"></div>
+        <div id="parts" class="parts"></div>
+        <details id="tlBox"><summary data-i18n="tl_paste"></summary>
+          <textarea id="tlText" rows="7" spellcheck="false" data-i18n-ph="tl_ph"></textarea>
+          <div class="setrow"><button id="tlUse" class="small" data-i18n="tl_use"></button><span id="tlStatus" class="note"></span></div>
+        </details>
+        <div class="note" id="splitNote" style="margin-top:10px"></div>
+      </div>
+      <label class="check hidden" id="exactRow" style="margin-top:12px"><input type="checkbox" id="cutExact"> <span data-i18n="cut_exact"></span></label>
+    </div>
+
     <div class="card">
       <div class="savebar">
         <label data-i18n="save_to"></label>
@@ -213,6 +266,17 @@
           <button id="rmShortcuts" class="small" data-i18n="remove_shortcuts"></button>
           <button id="openData" class="small" data-i18n="open_data"></button>
           <span id="appStatus" class="muted" style="font-size:12.5px"></span></div></div>
+      <div class="f s6"><label data-i18n="browser"></label>
+        <span class="note" data-i18n="browser_hint"></span>
+        <div class="setrow" style="margin-top:6px">
+          <button id="protoOn" class="small" data-i18n="proto_on"></button>
+          <button id="protoOff" class="small hidden" data-i18n="proto_off"></button>
+          <span id="protoStatus" class="note"></span></div>
+        <div id="bmRow" class="setrow hidden" style="margin-top:8px">
+          <a id="bmLink" class="bm" href="#" draggable="true">⬇ YT Saver</a>
+          <span class="note" data-i18n="bm_drag"></span>
+          <button id="bmCopy" class="small" data-i18n="bm_copy"></button>
+          <span id="bmStatus" class="note"></span></div></div>
       <div class="f s6"><label data-i18n="sources"></label>
         <span class="muted" style="font-size:12.5px" data-i18n="sources_hint"></span>
         <div class="setrow" style="margin-top:6px"><span>Discogs</span>

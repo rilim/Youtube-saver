@@ -94,3 +94,78 @@ def remove_shortcuts() -> list[str]:
 
 def shortcuts_exist() -> bool:
     return any((d / "YT Saver.lnk").exists() for d in shortcut_dirs())
+
+
+# ------------------------------------------------- browser link (ytsaver://) ----
+PROTO_KEY = r"Software\Classes\ytsaver"
+
+
+def _proto_command() -> str:
+    target, args, _icon = _target()
+    return f'"{target}" {args + " " if args else ""}"%1"'
+
+
+def protocol_command() -> str:
+    """The command Windows runs for ytsaver:// links ("" when not registered)."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PROTO_KEY + r"\shell\open\command") as k:
+            return winreg.QueryValueEx(k, "")[0]
+    except OSError:
+        return ""
+
+
+def protocol_ok() -> bool:
+    """ytsaver:// links open this copy of the app (False also when the folder was moved)."""
+    return protocol_command() == _proto_command()
+
+
+def register_protocol() -> bool:
+    """Let the browser hand links over with ytsaver://open?url=... (per user, no admin rights)."""
+    import winreg
+    _target_path, _args, icon = _target()
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, PROTO_KEY) as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:YT Saver")
+            winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, PROTO_KEY + r"\DefaultIcon") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, f'"{icon}",0')
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, PROTO_KEY + r"\shell\open\command") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, _proto_command())
+    except OSError:
+        return False
+    return protocol_ok()
+
+
+def unregister_protocol() -> bool:
+    """True if there was a registration to remove."""
+    import winreg
+
+    def drop(path: str) -> None:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_ALL_ACCESS) as k:
+            while True:
+                try:
+                    sub = winreg.EnumKey(k, 0)
+                except OSError:
+                    break
+                drop(path + "\\" + sub)
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
+
+    try:
+        drop(PROTO_KEY)
+        return True
+    except OSError:
+        return False
+
+
+def link_from_args(argv: list[str]) -> str:
+    """The web link to open: a plain http(s) argument or one inside ytsaver://open?url=..."""
+    from urllib.parse import parse_qs, urlsplit
+    for a in argv:
+        if a.startswith(("http://", "https://")):
+            return a[:4000]
+        if a.lower().startswith("ytsaver:"):
+            url = (parse_qs(urlsplit(a).query).get("url") or [""])[0].strip()
+            if url.startswith(("http://", "https://")):
+                return url[:4000]
+    return ""

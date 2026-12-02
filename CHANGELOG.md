@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.1.0 — 2026-12-02
+
+- **Trim:** ✂ *Trim* keeps only a part of the video (From / To, or drag the handles). Audio is cut without
+  re-encoding; video is cut at the nearest keyframe, or exactly with *Exact cut* (re-encodes, slower).
+  A start time in the link (`&t=90`) is filled in.
+- **Split a long mix into tracks:** ✂ *Split into tracks* lists the video's chapters (or a pasted tracklist such as
+  `00:00 Artist - Song`). Each ticked track is saved as its own file, numbered and tagged (artist, title, track n/N,
+  album, cover), in a folder named after the album. The video is downloaded once.
+- **Send from the browser:** ⚙ Settings → *Send from the browser* registers `ytsaver://` links for this user (no
+  administrator rights) and gives a "⬇ YT Saver" bookmark that opens the current page in the app. The link is only
+  put in the box and looked up – nothing is downloaded without you. *Remove shortcuts* removes it too, and it follows
+  the app folder when that is moved.
+- The file size is shown like Windows Explorer shows it (1 MB = 1024 × 1024 bytes).
+- A link handed over while a download is running no longer interrupts its progress display.
+
 ## v2.0.3 — 2026-12-02
 
 - **One-click app update:** the new-version banner now has an **Update** button. The app downloads the new zip,
