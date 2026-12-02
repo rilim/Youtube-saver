@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.1 — 2026-12-02
+
+- **Fix:** v2.0.0 opened in the browser instead of its own window when the zip had been downloaded from the internet.
+  Windows marks extracted files as "downloaded", and .NET refused to load the window's components. The app now
+  removes that mark from its own files at start.
+- If the app window cannot start, the reason is written to the log (`%LOCALAPPDATA%\YT Saver\log.txt`).
+- v1 settings are found via the old v1 Desktop shortcut, even when v2 is extracted to a different folder.
+
 ## v2.0.0 — 2026-12-02
 
 YT Saver is now a portable desktop app.

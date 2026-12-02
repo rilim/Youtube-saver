@@ -32,11 +32,29 @@ for _d in (DATA_DIR, CACHE_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 
+def _v1_folder() -> Path | None:
+    """v1 lived in its own folder; its Desktop shortcut "YT Saver.lnk" pointed to start.bat there."""
+    import subprocess
+    ps = ("$d=[Environment]::GetFolderPath('Desktop');$l=Join-Path $d 'YT Saver.lnk';"
+          "if(Test-Path $l){(New-Object -ComObject WScript.Shell).CreateShortcut($l).TargetPath}")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                           text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        target = Path(r.stdout.strip())
+        return target.parent if target.name.lower() == "start.bat" else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def migrate_old_config() -> None:
-    """v1 kept config.json next to the code – move it to %APPDATA% once."""
+    """v1 kept config.json next to its code – copy it to %APPDATA% once (first start of v2)."""
     if CONFIG_FILE.exists():
         return
-    for old in (APP_DIR / "config.json", APP_DIR.parent / "config.json"):
+    candidates = [APP_DIR / "config.json", APP_DIR.parent / "config.json"]
+    v1 = _v1_folder()
+    if v1:
+        candidates.insert(0, v1 / "config.json")
+    for old in candidates:
         if old.is_file():
             try:
                 shutil.copy2(old, CONFIG_FILE)

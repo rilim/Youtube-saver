@@ -4,7 +4,7 @@ native window (pywebview / Edge WebView2).
 """
 from __future__ import annotations
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 import json
 import os
@@ -541,6 +541,10 @@ def main():
     print(f"YT Saver {__version__} on {url} (yt-dlp {yt_dlp.version.__version__}, {YTDLP_SOURCE})")
 
     if not browser_mode:
+        if FROZEN:
+            n = desktop.unblock(paths.APP_DIR)
+            if n:
+                print(f"Removed the downloaded-file mark from {n} app files")
         STATE["desktop"] = True
         if desktop.run_window(url, "YT Saver", on_window_closing):
             quit_app()  # window closed

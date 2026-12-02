@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import ctypes
 import json
+import os
 import threading
+import traceback
 import urllib.request
+from pathlib import Path
 
 from paths import INSTANCE_FILE
 
@@ -76,12 +79,31 @@ def pick_folder(initial: str) -> str:
     return res[0] if isinstance(res, (list, tuple)) else str(res)
 
 
+def unblock(folder: Path) -> int:
+    """Files extracted from a downloaded zip carry Windows' "from the internet" mark
+    (Zone.Identifier). .NET then refuses to load the window's DLLs (pythonnet, WebView2),
+    so remove the mark from the app's own files. Returns how many files were unblocked."""
+    probe = next(folder.glob("_internal/pythonnet/runtime/Python.Runtime.dll"), None)
+    if probe is None or not os.path.exists(str(probe) + ":Zone.Identifier"):
+        return 0
+    n = 0
+    for root, _dirs, files in os.walk(folder):
+        for f in files:
+            try:
+                os.remove(os.path.join(root, f) + ":Zone.Identifier")
+                n += 1
+            except OSError:
+                pass
+    return n
+
+
 def run_window(url: str, title: str, on_closing) -> bool:
     """Show the app window; blocks until it is closed. False if WebView2 is unavailable."""
     global WINDOW
     try:
         import webview
     except Exception:  # noqa: BLE001
+        traceback.print_exc()
         return False
     WINDOW = webview.create_window(title, url, width=1120, height=900, min_size=(760, 600),
                                    background_color="#0f1115", text_select=True)
@@ -89,6 +111,8 @@ def run_window(url: str, title: str, on_closing) -> bool:
     try:
         webview.start(gui="edgechromium", private_mode=True)
     except Exception:  # noqa: BLE001
+        print("App window could not start, falling back to the browser:")
+        traceback.print_exc()
         WINDOW = None
         return False
     return True
