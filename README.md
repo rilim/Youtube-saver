@@ -18,6 +18,9 @@ A portable desktop app for Windows 10/11 — nothing to install, everything incl
 - **Video:** MP4 up to 4K, optional H.264 "plays everywhere" mode.
 - **Automatic metadata** from the **Apple Music** and **Deezer** catalogs: title, artists, album artist, album,
   genre, year, track/disc numbers and high-resolution cover art (up to 1400×1400). The source link goes into the comment field.
+- Without an exact match there, the community databases **MusicBrainz** and **Discogs** are searched too: they often list
+  DJ remixes, small-label and old releases. Discogs needs a free personal token (⚙ Settings → *Metadata sources*).
+- Recognises both "Artist | Song" and "Song | Artist" titles.
 - Pick a different match from the list, search manually, or edit any field yourself.
 - **Your own cover art:** choose an image file, drag & drop it, or paste with Ctrl+V.
 - **Choose the save folder** (remembered separately for audio and video), then "Open folder" when done.
@@ -57,8 +60,10 @@ Firefox works best; Chrome/Edge must be closed while downloading.
 - **Download engine (yt-dlp)** is the part that talks to the websites. The app checks for a new version once a day
   and downloads it in the background; click **Restart** in the banner to start using it. To check right away:
   **⚙ Settings → Update now**. If an update ever fails to load, the bundled version is used.
-- **YT Saver itself:** when a new version is out, a banner with a **Download** button appears. Close the app and
-  extract the new zip over the old folder. Your settings are kept.
+- **YT Saver itself:** when a new version is out, a banner appears. Click **Update**: the app downloads the new
+  version, checks its checksum, replaces its files and restarts. Your settings are kept. If the files cannot be
+  replaced, the previous version keeps working. (You can still update by hand: close the app and extract the new zip
+  over the old folder.)
 
 ## Where are my files?
 
@@ -68,7 +73,8 @@ Firefox works best; Chrome/Edge must be closed while downloading.
 | Settings and yt-dlp updates | `%APPDATA%\YT Saver` (⚙ Settings → *Settings folder*) |
 | Temporary downloads and log | `%LOCALAPPDATA%\YT Saver` |
 
-To remove the app, delete its folder, the shortcuts and (optionally) the two folders above.
+To remove the app: **⚙ Settings → Remove shortcuts**, then delete its folder and (optionally) the two folders above.
+Windows does not remove the shortcuts on its own when the folder is deleted.
 
 ## Good to know
 
@@ -115,7 +121,8 @@ Build the portable zip into `dist\` (downloads Deno; takes ffmpeg from `static-f
 | `ytdlp_update.py` | yt-dlp self-update from PyPI into `%APPDATA%` |
 | `updates.py` | new-release check (GitHub), Desktop / Start menu shortcuts |
 | `paths.py` | where files live (app folder, `%APPDATA%`, `%LOCALAPPDATA%`) |
-| `metadata.py` | title parsing, Apple Music + Deezer search |
+| `metadata.py` | title parsing, Apple Music + Deezer search, MusicBrainz + Discogs fallback |
+| `selfupdate.py` | one-click app update (download, verify, swap files, restart) |
 | `tagging.py` | ID3v2.3 / MP4 tags and cover art |
 | `netfix.py` | combines certifi + Windows certificate store |
 | `static/` | user interface, translations, icon |
@@ -166,14 +173,17 @@ Svetainėms, kurioms reikia prisijungimo (pvz. Vimeo), ⚙ Nustatymuose pasirink
 - **Atsisiuntimo variklis (yt-dlp)** – komponentas, kuris „kalbasi“ su svetainėmis. Programa kartą per dieną patikrina,
   ar yra nauja versija, ir ją parsisiunčia; juostelėje spauskite **Paleisti iš naujo**.
   Patikrinti iškart: **⚙ Nustatymai → Atnaujinti dabar**.
-- **Pati programa** – kai išeina nauja versija, programoje atsiranda juostelė su mygtuku **Atsisiųsti**. Išjunkite
-  programą ir išskleiskite naują zip ant seno aplanko – nustatymai išliks.
+- **Pati programa** – kai išeina nauja versija, programoje atsiranda juostelė. Spauskite **Atnaujinti**: programa
+  atsisiųs naują versiją, patikrins jos kontrolinę sumą, pakeis savo failus ir pasileis iš naujo. Nustatymai išliks.
+  Jei failų pakeisti nepavyksta, toliau veikia ankstesnė versija. (Galima ir ranka: išjunkite programą ir
+  išskleiskite naują zip ant seno aplanko.)
 
 ### Kur mano failai?
 
 - Nustatymai ir yt-dlp atnaujinimai: `%APPDATA%\YT Saver` (⚙ Nustatymai → *Nustatymų aplankas*).
 - Laikini failai ir žurnalas (log): `%LOCALAPPDATA%\YT Saver`.
-- Pašalinimas: ištrinkite programos aplanką, nuorodas ir (jei norite) abu aukščiau minėtus aplankus.
+- Pašalinimas: **⚙ Nustatymai → Pašalinti nuorodas**, tada ištrinkite programos aplanką ir (jei norite) abu aukščiau
+  minėtus aplankus. Ištrynus aplanką, Windows nuorodų pati nepašalina.
 
 ### Svarbu
 

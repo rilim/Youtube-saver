@@ -14,14 +14,21 @@ RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
 CHECK_EVERY = 24 * 3600
 
 
+# YTSAVER_RELEASES_API: a stand-in for GitHub's API, only for testing the updater
+API = os.environ.get("YTSAVER_RELEASES_API") or f"https://api.github.com/repos/{REPO}/releases/latest"
+
+
 def latest_release(http) -> dict | None:
-    r = http.get(f"https://api.github.com/repos/{REPO}/releases/latest", timeout=15,
-                 headers={"Accept": "application/vnd.github+json"})
+    """{"version", "url" (release page), "asset": {"name", "url", "size", "digest"} or None}."""
+    r = http.get(API, timeout=15, headers={"Accept": "application/vnd.github+json"})
     if r.status_code == 404:
         return None
     r.raise_for_status()
     j = r.json()
-    return {"version": j["tag_name"].lstrip("v"), "url": j.get("html_url") or RELEASES_URL}
+    asset = next(({"name": a["name"], "url": a["browser_download_url"], "size": a.get("size") or 0,
+                   "digest": a.get("digest") or ""}
+                  for a in j.get("assets") or [] if a.get("name", "").endswith("-portable-win64.zip")), None)
+    return {"version": j["tag_name"].lstrip("v"), "url": j.get("html_url") or RELEASES_URL, "asset": asset}
 
 
 def newer(latest: dict | None, current: str) -> dict | None:
@@ -68,3 +75,22 @@ def create_shortcuts() -> list[str]:
         if r.returncode == 0 and lnk.exists():
             made.append(str(lnk))
     return made
+
+
+def remove_shortcuts() -> list[str]:
+    """Delete the Desktop and Start menu shortcuts (Windows does not remove them with the app folder)."""
+    removed = []
+    for folder in shortcut_dirs():
+        lnk = folder / "YT Saver.lnk"
+        try:
+            lnk.unlink()
+            removed.append(str(lnk))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+    return removed
+
+
+def shortcuts_exist() -> bool:
+    return any((d / "YT Saver.lnk").exists() for d in shortcut_dirs())

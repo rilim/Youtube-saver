@@ -25,6 +25,7 @@ async function loadConfig() {
   state.cfg = await api('/api/config');
   LANG = state.cfg.lang || 'lt';
   $('#cookies').value = state.cfg.cookies || '';
+  $('#discogsToken').value = state.cfg.discogs_token || '';
   applyI18n(); updateDest(); renderStatus(state.cfg);
   $('#quit').classList.toggle('hidden', !!state.cfg.desktop);  // the window has its own ✕
   $('#zipWarn').classList.toggle('hidden', !state.cfg.from_temp);
@@ -35,9 +36,20 @@ async function loadConfig() {
 function renderStatus(s) {
   Object.assign(state.cfg, s);
   $('#ver').textContent = s.ytdlp_version; $('#appver').textContent = 'v' + s.app_version;
-  const up = s.app_update;
+  const up = s.app_update, u = s.app_upd || {};
   $('#appUpd').classList.toggle('hidden', !up);
   if (up) $('#appUpdText').textContent = `${t('app_update')}: v${up.version}`;
+  const working = ['checking', 'downloading', 'verifying', 'unpacking', 'restarting'].includes(u.stage);
+  $('#appUpdGo').disabled = working;
+  $('#appUpdState').textContent = u.stage === 'error' ? `${t('upd_error')}: ${u.error}`
+    : working ? t('upd_' + u.stage) + (u.stage === 'downloading' ? ` ${u.percent || 0}%` : '') : '';
+  if (s.update_result && !state.resultShown) {
+    state.resultShown = true;
+    $('#updResult').classList.toggle('warn', s.update_result !== 'ok');
+    $('#updResultText').textContent = s.update_result === 'ok' ? `${t('upd_done')} v${s.app_version}` : t('upd_failed');
+    $('#updResult').classList.remove('hidden');
+  }
+  $('#discogsStatus').textContent = s.discogs_error === 'token' ? t('discogs_bad') : '';
   $('#ytdlpUpd').classList.toggle('hidden', !s.ytdlp_ready);
   if (s.ytdlp_ready) $('#ytdlpUpdText').textContent = `${t('ytdlp_ready')} (${s.ytdlp_ready}) – ${t('ytdlp_ready2')}`;
   $('#ytdlpCheck').disabled = !!s.ytdlp_checking;
@@ -60,11 +72,30 @@ $$('.restart').forEach(b => b.onclick = async () => {
   await api('/api/restart', {}).catch(() => {});
   document.body.innerHTML = `<div class="wrap"><div class="card"><span class="spin"></span> ${esc(t('restart_now'))}…</div></div>`;
 });
-$('#appUpdGo').onclick = () => api('/api/open-release', {});
+$('#appUpdNotes').onclick = () => api('/api/open-release', {});
+$('#appUpdGo').onclick = async () => {
+  if (!state.cfg.can_self_update) { api('/api/open-release', {}); return; }  // running from source / read-only folder
+  if (state.cfg.busy && !confirm(t('upd_busy'))) return;
+  renderStatus(await api('/api/app-update', {}));
+  const s = await pollStatus(s => !['checking', 'downloading', 'verifying', 'unpacking'].includes((s.app_upd || {}).stage));
+  if (s && s.app_upd.stage === 'restarting')
+    document.body.innerHTML = `<div class="wrap"><div class="card"><span class="spin"></span> ${esc(t('upd_restarting'))}</div></div>`;
+};
+$('#updResultClose').onclick = () => $('#updResult').classList.add('hidden');
+$('#discogsSave').onclick = async () => {
+  const c = await api('/api/config', {discogs_token: $('#discogsToken').value}).catch(() => null);
+  $('#discogsStatus').textContent = c ? (c.discogs_token ? t('discogs_saved') : t('discogs_removed')) : '';
+};
+$('#discogsHow').onclick = () => api('/api/open-url', {page: 'discogs'});
 $('#openData').onclick = () => api('/api/open-data', {});
 $('#mkShortcuts').onclick = async () => {
   const {created} = await api('/api/shortcuts', {}).catch(() => ({created: []}));
   $('#appStatus').textContent = created.length ? t('shortcuts_done') : t('shortcuts_failed');
+};
+$('#rmShortcuts').onclick = async () => {
+  if (!confirm(t('remove_confirm'))) return;
+  const {removed} = await api('/api/shortcuts-remove', {}).catch(() => ({removed: []}));
+  $('#appStatus').textContent = removed.length ? t('shortcuts_removed') : t('shortcuts_none');
 };
 async function firstRun(shortcuts) {
   $('#firstRun').classList.add('hidden');

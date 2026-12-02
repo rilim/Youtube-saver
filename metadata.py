@@ -1,8 +1,11 @@
-"""Metaduomenų paieška: pavadinimo analizė, Apple Music (iTunes) ir Deezer katalogai."""
+"""Metaduomenų paieška: pavadinimo analizė, Apple Music (iTunes) ir Deezer katalogai,
+MusicBrainz ir Discogs, kai tikslaus atitikmens nėra."""
 from __future__ import annotations
 
 import difflib
 import re
+import threading
+import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
@@ -47,24 +50,39 @@ def clean_channel(c: str) -> str:
     return c.strip()
 
 
-def guess_artist_title(info: dict) -> tuple[str, str]:
+def guess_artist_title_ex(info: dict) -> tuple[str, str, str]:
+    """(artist, title, how): how is "pipe" / "dash" when the title was split in two – then the two
+    halves may also be the other way round ("Daina | Atlikėjas"), "" otherwise."""
     # YouTube Music, Bandcamp, SoundCloud ir pan. dažnai jau turi tikslius duomenis
     artist = info.get("artist") or ", ".join(info.get("artists") or []) or info.get("creator")
     track = info.get("track")
     if artist and track:
-        return artist, track
+        return artist, track, ""
     raw = info.get("title") or ""
-    if " | " in raw and not re.search(r" [-–—] ", raw):  # "Atlikėjas | Daina"
-        raw = raw.replace(" | ", " - ", 1)
+    how = "dash"
+    if " | " in raw and not re.search(r" [-–—] ", raw):  # "Atlikėjas | Daina" or "Daina | Atlikėjas"
+        raw, how = raw.replace(" | ", " - ", 1), "pipe"
     title = clean_title(raw)
     for sep in (" - ", " – ", " — ", " ~ ", ": "):
         if sep in title:
             a, t = title.split(sep, 1)
-            return a.strip(), clean_title(t.strip().strip('"“”'))
+            return a.strip(), clean_title(t.strip().strip('"“”')), how
     m = QUOTED_RE.match(title)  # Avicii 'Levels' Skrillex Remix
     if m:
-        return m.group(1).strip(), clean_title(f"{m.group(2)} {m.group(3)}".strip())
-    return clean_channel(artist or info.get("uploader") or info.get("channel") or ""), title
+        return m.group(1).strip(), clean_title(f"{m.group(2)} {m.group(3)}".strip()), ""
+    return clean_channel(artist or info.get("uploader") or info.get("channel") or ""), title, ""
+
+
+def guess_artist_title(info: dict) -> tuple[str, str]:
+    artist, title, _how = guess_artist_title_ex(info)
+    return artist, title
+
+
+def channel_says_swapped(info: dict, artist: str, title: str) -> bool:
+    """The uploader's channel is often the artist: "LAISVĖ | Andrius Mamontovas" on the channel
+    "Andrius Mamontovas" means the halves are song | artist."""
+    ch = clean_channel(info.get("channel") or info.get("uploader") or "")
+    return bool(ch) and _sim(ch, title) >= 0.75 and _sim(ch, title) > _sim(ch, artist) + 0.2
 
 
 # ------------------------------------------------------ catalog search -----
@@ -155,6 +173,26 @@ def _version_key(v: str) -> str:
     return name or v
 
 
+FEAT_RE = re.compile(r"[\(\[]\s*(feat|ft|featuring|with|prod)\b[^\)\]]*[\)\]]|\s(feat\.?|ft\.?|featuring)\s.*$", re.I)
+
+
+def _core(title: str, brackets: bool) -> str:
+    t = FEAT_RE.sub("", song_name(title or ""))
+    if not brackets:
+        t = BRACKET_RE.sub("", t)
+    return re.sub(r"\s{2,}", " ", _norm(t)).strip()
+
+
+def same_song(candidate_title: str, title: str) -> bool:
+    """Same song name, any version: "Levitating" = "Levitating (feat. DaBaby) [Remix]",
+    "Dreams" = "Dreams (Will Come Alive)", but "Laisvė" != "Laisvė Tavyje"."""
+    mine = {x for x in (_core(title, True), _core(title, False)) if x}
+    theirs = {x for x in (_core(candidate_title, True), _core(candidate_title, False)) if x}
+    if not mine or not theirs:
+        return True
+    return any(a == b or _sim(a, b) >= 0.9 for a in mine for b in theirs)
+
+
 def _score(c: dict, artist: str, title: str) -> float:
     """0…1 how well a catalog entry matches. Sets c["other_version"] when it is a different
     recording (remix/live/… vs. the normal song, or two different remixes)."""
@@ -166,6 +204,8 @@ def _score(c: dict, artist: str, title: str) -> float:
         if (v1 or v2) and _sim(_version_key(v1), _version_key(v2)) < 0.6:  # a different remix / version
             c["other_version"] = True
             s -= 0.25
+        if not same_song(c["title"], title):  # a different song of the same artist
+            s -= 0.3
     return round(max(s, 0), 3)
 
 
@@ -245,8 +285,197 @@ def deezer_search(term: str, artist: str, title: str, detailed: int = 4) -> list
         return list(ex.map(_deezer_details, [q["t"] for q in quick[:detailed]]))
 
 
-def search_all(term: str, artist: str = "", title: str = "") -> list[dict]:
-    """Ieško abiejuose kataloguose lygiagrečiai, grąžina sąrašą surikiuotą pagal atitikimą."""
+# ------------------------------------------------- MusicBrainz / Discogs -----
+# Community databases: used only when Apple Music and Deezer have no exact match – they often list
+# DJ remixes, small-label and old releases that the commercial catalogs lack.
+MB_UA = "YTSaver/2.0 ( https://github.com/rilim/Youtube-saver )"  # MusicBrainz asks apps to identify themselves
+DISCOGS_TOKEN = ""  # personal access token from Settings (Discogs search needs one)
+DISCOGS_ERROR = ""
+_MB_LOCK = threading.Lock()
+_MB_LAST = [0.0]
+
+
+def _mb_get(path: str, **params) -> dict:
+    with _MB_LOCK:  # MusicBrainz allows 1 request per second
+        wait = 1.05 - (time.monotonic() - _MB_LAST[0])
+        if wait > 0:
+            time.sleep(wait)
+        _MB_LAST[0] = time.monotonic()
+    r = HTTP.get(f"https://musicbrainz.org/ws/2/{path}", params={**params, "fmt": "json"},
+                 headers={"User-Agent": MB_UA}, timeout=10)
+    r.raise_for_status()
+    return r.json()
+
+
+def _lucene(s: str) -> str:
+    """Plain words for a MusicBrainz query (no Lucene operators or special characters)."""
+    return re.sub(r"\s{2,}", " ", re.sub(r"[^\w\s]", " ", s or "")).strip().lower()
+
+
+def _credit(credits: list) -> str:
+    return "".join(a.get("name", "") + a.get("joinphrase", "") for a in credits or []).strip()
+
+
+def _mb_release_key(rel: dict):
+    rg = rel.get("release-group") or {}
+    date = (rel.get("date") or "")[:4]
+    return (rel.get("status") == "Official", not rg.get("secondary-types"),
+            not COMPILATION_RE.search(rel.get("title") or ""), -int(date) if date.isdigit() else -9999)
+
+
+def _caa_cover(c: dict) -> None:
+    """Cover Art Archive: the release's front cover, else its release group's (if there is one)."""
+    for kind, mbid in (("release", c.get("_rel")), ("release-group", c.get("_rg"))):
+        if not mbid:
+            continue
+        try:
+            r = HTTP.head(f"https://coverartarchive.org/{kind}/{mbid}/front-250", timeout=6, allow_redirects=False)
+        except Exception:  # noqa: BLE001
+            continue
+        if r.status_code in (301, 302, 303, 307, 308):
+            c["cover_url"] = f"https://coverartarchive.org/{kind}/{mbid}/front"
+            c["cover_thumb"] = f"https://coverartarchive.org/{kind}/{mbid}/front-250"
+            return
+
+
+def musicbrainz_search(term: str, artist: str, title: str) -> list[dict]:
+    if artist and title:
+        q = f"recording:({_lucene(title)}) AND artist:({_lucene(artist)})"
+    else:
+        q = _lucene(term)
+    if not q:
+        return []
+    try:
+        recs = _mb_get("recording", query=q, limit=10).get("recordings", [])
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for rec in recs:
+        if int(rec.get("score") or 0) < 60:
+            continue
+        art = _credit(rec.get("artist-credit"))
+        rels = rec.get("releases") or []
+        rel = max(rels, key=_mb_release_key) if rels else {}
+        media_list = rel.get("media") or [{}]
+        media = media_list[0]
+        track = re.sub(r"\D", "", str(((media.get("track") or [{}])[0]).get("number") or ""))
+        tags = sorted(rec.get("tags") or [], key=lambda t: -int(t.get("count") or 0))
+        out.append({
+            "source": "MusicBrainz",
+            "title": rec.get("title", ""),
+            "artist": art,
+            "album": rel.get("title", ""),
+            "album_artist": _credit(rel.get("artist-credit")) or art,
+            "genre": "; ".join(t["name"].title() for t in tags[:2] if t.get("name")),
+            "year": (rec.get("first-release-date") or rel.get("date") or "")[:4],
+            "track": track, "track_total": media.get("track-count") or "",
+            "disc": (media.get("position") or "") if len(media_list) > 1 else "",
+            "disc_total": "",
+            "cover_url": "", "cover_thumb": "",
+            "duration": round((rec.get("length") or 0) / 1000),
+            "mbid": rec.get("id", ""),
+            "_rel": rel.get("id", ""), "_rg": (rel.get("release-group") or {}).get("id", ""),
+        })
+    with ThreadPoolExecutor(5) as ex:  # covers live on another server (no 1 request/s limit)
+        list(ex.map(_caa_cover, out[:6]))
+    for c in out:
+        c.pop("_rel", None)
+        c.pop("_rg", None)
+    return out
+
+
+def musicbrainz_genre(c: dict) -> None:
+    """Fill the genre of a MusicBrainz match: the recording's genres, else its artist's."""
+    try:
+        rec = _mb_get(f"recording/{c['mbid']}", inc="genres+artists")
+        genres = rec.get("genres") or []
+        if not genres and rec.get("artist-credit"):
+            aid = (rec["artist-credit"][0].get("artist") or {}).get("id")
+            if aid:
+                genres = _mb_get(f"artist/{aid}", inc="genres").get("genres") or []
+        genres.sort(key=lambda g: -int(g.get("count") or 0))
+        if genres:
+            c["genre"] = "; ".join(g["name"].title() for g in genres[:2])
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _discogs_name(artists: list) -> str:
+    """Discogs artist credits: drop the "(2)" disambiguation, keep "&", "feat." joins."""
+    out = ""
+    for a in artists or []:
+        out += re.sub(r"\s\(\d+\)$", "", a.get("anv") or a.get("name") or "")
+        join = (a.get("join") or "").strip()
+        out += ", " if join == "," else f" {join} " if join else ", "
+    return re.sub(r"\s{2,}", " ", out).strip(" ,")
+
+
+def _discogs_get(url: str, **params):
+    return HTTP.get(url, params=params, timeout=10,
+                    headers={"Authorization": f"Discogs token={DISCOGS_TOKEN}", "User-Agent": MB_UA})
+
+
+def _discogs_release(res: dict, artist: str, title: str) -> dict | None:
+    try:
+        rel = _discogs_get(f"https://api.discogs.com/releases/{res['id']}").json()
+    except Exception:  # noqa: BLE001
+        return None
+    rel_artist = _discogs_name(rel.get("artists"))
+    tracks = [t for t in rel.get("tracklist") or [] if (t.get("type_") or "track") == "track"]
+    if not tracks:
+        return None
+    # the release has many tracks – take the one that is our song
+    scored = [(_score({"artist": _discogs_name(t.get("artists")) or rel_artist, "title": t.get("title", "")},
+                      artist, title), i, t) for i, t in enumerate(tracks)]
+    _s, idx, tr = max(scored, key=lambda x: x[0])
+    m = re.match(r"^(?:CD)?(\d+)[-.](\d+)$", tr.get("position") or "", re.I)  # "2-05" = disc 2, track 5
+    disc, track = (m.group(1), m.group(2).lstrip("0")) if m else ("", str(idx + 1))
+    dur = re.match(r"^(\d+):(\d\d)$", tr.get("duration") or "")
+    imgs = rel.get("images") or []
+    img = next((i for i in imgs if i.get("type") == "primary"), imgs[0] if imgs else {})
+    styles, genres = rel.get("styles") or [], rel.get("genres") or []
+    year = rel.get("year") or 0
+    return {
+        "source": "Discogs",
+        "title": tr.get("title", ""),
+        "artist": _discogs_name(tr.get("artists")) or rel_artist,
+        "album": rel.get("title", ""),
+        "album_artist": rel_artist,
+        "genre": "; ".join((styles or genres)[:2]),
+        "year": str(year) if year else (rel.get("released") or "")[:4],
+        "track": track, "track_total": len(tracks), "disc": disc, "disc_total": "",
+        "cover_url": img.get("uri") or res.get("cover_image", ""),
+        "cover_thumb": img.get("uri150") or res.get("thumb", ""),
+        "duration": int(dur.group(1)) * 60 + int(dur.group(2)) if dur else 0,
+    }
+
+
+def discogs_search(term: str, artist: str, title: str) -> list[dict]:
+    global DISCOGS_ERROR
+    if not DISCOGS_TOKEN:
+        return []
+    params = {"type": "release", "per_page": 8}
+    if artist and title:
+        params.update(artist=artist, track=_lucene(song_name(title)) or title)
+    else:
+        params["q"] = term
+    try:
+        r = _discogs_get("https://api.discogs.com/database/search", **params)
+        if r.status_code == 401:
+            DISCOGS_ERROR = "token"
+            return []
+        r.raise_for_status()
+        results = r.json().get("results", [])
+        DISCOGS_ERROR = ""
+    except Exception:  # noqa: BLE001
+        return []
+    with ThreadPoolExecutor(3) as ex:
+        return [c for c in ex.map(lambda x: _discogs_release(x, artist, title), results[:3]) if c]
+
+
+# ------------------------------------------------------------- combined -----
+def _catalogs(term: str, artist: str, title: str) -> list[dict]:
+    """Apple Music + Deezer, with the remixer's name and the plain song as extra queries."""
     def both(q):
         with ThreadPoolExecutor(2) as ex:
             f1 = ex.submit(itunes_search, q)
@@ -260,6 +489,10 @@ def search_all(term: str, artist: str = "", title: str = "") -> list[dict]:
     simple = re.sub(r"\s{2,}", " ", BRACKET_RE.sub("", term)).strip()
     if len(cands) < 3 and simple != term:  # pvz. neoficialus remiksas -> ieškom originalo
         cands += both(simple)
+    return cands
+
+
+def _rank(cands: list[dict], artist: str, title: str) -> list[dict]:
     seen, unique = set(), []
     for c in cands:
         key = (c["source"], _norm(c["title"]), _norm(c["artist"]), _norm(c["album"] or ""))
@@ -279,9 +512,49 @@ def search_all(term: str, artist: str = "", title: str = "") -> list[dict]:
     if best:
         for c in cands[1:]:
             if c["source"] != best["source"] and _sim(c["title"], best["title"]) > 0.85 \
-                    and _sim(c["artist"], best["artist"]) > 0.7:
+                    and _sim(c["artist"], best["artist"]) > 0.7 and not c.get("other_version"):
                 for k in ("genre", "album_artist", "year", "track", "track_total", "disc", "disc_total"):
                     if not best.get(k) and c.get(k):
                         best[k] = c[k]
                 break
     return cands
+
+
+def is_exact(cands: list[dict]) -> bool:
+    return bool(cands and cands[0]["score"] >= 0.7 and not cands[0].get("other_version"))
+
+
+def _top(cands: list[dict], artist: str, title: str) -> float:
+    return max((_score(dict(c), artist, title) for c in cands), default=0.0)
+
+
+def find(term: str, artist: str = "", title: str = "", swappable: str = "", prefer_swap: bool = False) -> dict:
+    """Search all sources. swappable ("pipe"/"dash"): the title was split in two halves that may be
+    "song | artist" instead of "artist | song" – the order that matches the catalogs better wins.
+    Returns {"candidates", "artist", "title", "swapped"}."""
+    cands = _catalogs(term, artist, title)
+    swapped = False
+    if swappable and artist and title:
+        n, s = _top(cands, artist, title), _top(cands, title, artist)
+        if swappable == "pipe" or prefer_swap or n < 0.7:
+            swapped = s > n + 0.05 or (prefer_swap and s >= n - 0.05)
+    if swapped:
+        artist, title = title, artist
+    ranked = _rank(cands, artist, title)
+    if not is_exact(ranked):  # not in Apple Music / Deezer: ask the community databases
+        with ThreadPoolExecutor(2) as ex:
+            f1 = ex.submit(musicbrainz_search, term, artist, title)
+            f2 = ex.submit(discogs_search, term, artist, title)
+            # one song sits on many compilations there – keep only the best few of each source
+            extra = sorted(f1.result(), key=lambda c: -_score(dict(c), artist, title))[:4] + f2.result()
+        if extra:
+            ranked = _rank(cands + extra, artist, title)
+            best = ranked[0]
+            if best["source"] == "MusicBrainz" and best.get("mbid") and not best.get("genre"):
+                musicbrainz_genre(best)
+    return {"candidates": ranked, "artist": artist, "title": title, "swapped": swapped}
+
+
+def search_all(term: str, artist: str = "", title: str = "") -> list[dict]:
+    """Ieško visuose kataloguose, grąžina sąrašą surikiuotą pagal atitikimą."""
+    return find(term, artist, title)["candidates"]

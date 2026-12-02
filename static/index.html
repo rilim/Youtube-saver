@@ -97,8 +97,11 @@
   </header>
 
   <div id="zipWarn" class="banner warn hidden"><div><b data-i18n="zip_title"></b><br><span class="muted" data-i18n="zip_text"></span></div></div>
-  <div id="appUpd" class="banner hidden"><span id="appUpdText"></span>
-    <div class="bt"><button id="appUpdGo" class="small primary" data-i18n="download_new"></button></div></div>
+  <div id="appUpd" class="banner hidden"><div><span id="appUpdText"></span><br><span id="appUpdState" class="muted" style="font-size:12.5px"></span></div>
+    <div class="bt"><button id="appUpdNotes" class="small" data-i18n="whats_new"></button>
+      <button id="appUpdGo" class="small primary" data-i18n="update_app"></button></div></div>
+  <div id="updResult" class="banner hidden"><span id="updResultText"></span>
+    <div class="bt"><button id="updResultClose" class="small">✕</button></div></div>
   <div id="ytdlpUpd" class="banner hidden"><span id="ytdlpUpdText"></span>
     <div class="bt"><button class="small primary restart" data-i18n="restart_now"></button></div></div>
 
@@ -207,8 +210,16 @@
       <div class="f s6"><label data-i18n="app"></label>
         <div class="setrow"><span>YT Saver <b id="appver"></b></span>
           <button id="mkShortcuts" class="small" data-i18n="make_shortcuts"></button>
+          <button id="rmShortcuts" class="small" data-i18n="remove_shortcuts"></button>
           <button id="openData" class="small" data-i18n="open_data"></button>
           <span id="appStatus" class="muted" style="font-size:12.5px"></span></div></div>
+      <div class="f s6"><label data-i18n="sources"></label>
+        <span class="muted" style="font-size:12.5px" data-i18n="sources_hint"></span>
+        <div class="setrow" style="margin-top:6px"><span>Discogs</span>
+          <input id="discogsToken" type="password" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px" data-i18n-ph="discogs_ph">
+          <button id="discogsSave" class="small" data-i18n="save"></button>
+          <button id="discogsHow" class="small" data-i18n="discogs_how"></button>
+          <span id="discogsStatus" class="muted" style="font-size:12.5px"></span></div></div>
     </div>
   </details>
 </div>

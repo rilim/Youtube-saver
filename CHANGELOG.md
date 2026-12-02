@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.0.3 — 2026-12-02
+
+- **One-click app update:** the new-version banner now has an **Update** button. The app downloads the new zip,
+  checks its SHA-256 checksum, replaces its own files and restarts. Settings are kept. If the files cannot be replaced,
+  the previous version is put back and keeps working.
+- **More metadata sources:** when Apple Music and Deezer have no exact match, MusicBrainz and Discogs are searched too.
+  They often list DJ remixes, small-label and old releases. Discogs needs a free personal token
+  (⚙ Settings → *Metadata sources*).
+- Titles written as **"Song | Artist"** (e.g. *LAISVĖ | Andrius Mamontovas*) are recognised: the order that matches
+  the catalogs, or the channel name, wins.
+- A different song by the same artist (e.g. *Laisvė Tavyje* for *Laisvė*) is no longer shown as "✓ Found".
+- **⚙ Settings → Remove shortcuts** removes the Desktop and Start menu shortcuts (Windows keeps them when the app
+  folder is deleted).
+
 ## v2.0.2 — 2026-12-02
 
 Better handling of remixes and other versions.

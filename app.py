@@ -4,7 +4,7 @@ native window (pywebview / Edge WebView2).
 """
 from __future__ import annotations
 
-__version__ = "2.0.2"
+__version__ = "2.0.3"
 
 import json
 import os
@@ -34,8 +34,11 @@ yt_dlp, YTDLP_SOURCE = ytdlp_update.load()  # newest downloaded yt-dlp, else the
 from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
 
 import desktop  # noqa: E402
+import selfupdate  # noqa: E402
 import updates  # noqa: E402
-from metadata import HTTP, _sim, _version, adopt_spelling, guess_artist_title, search_all  # noqa: E402
+import metadata  # noqa: E402
+from metadata import (HTTP, _sim, _version, adopt_spelling, channel_says_swapped, find,  # noqa: E402
+                      guess_artist_title_ex, search_all)
 from tagging import load_cover, tag_mp3, tag_mp4  # noqa: E402
 
 PORT = int(os.environ.get("YTSAVER_PORT", "5005"))
@@ -45,14 +48,15 @@ JOBS: dict[str, dict] = {}
 FFMPEG_DIR = ""
 DENO = ""
 STATE = {"port": PORT, "ytdlp_ready": "", "ytdlp_error": "", "ytdlp_checking": False,
-         "app_update": None, "desktop": False}
+         "app_update": None, "desktop": False, "update_result": "", "app_updating": False}
 
 
 # ---------------------------------------------------------------- config ----
 def load_config() -> dict:
     default_dir = str(Path.home() / "Downloads")
     cfg = {"lang": "lt", "audio_dir": default_dir, "video_dir": default_dir, "cookies": "",
-           "first_run_done": False, "ytdlp_checked": 0, "app_checked": 0, "app_latest": None}
+           "first_run_done": False, "ytdlp_checked": 0, "app_checked": 0, "app_latest": None,
+           "discogs_token": ""}
     try:
         cfg.update(json.loads(CONFIG_FILE.read_text("utf-8")))
     except (OSError, ValueError):
@@ -235,7 +239,9 @@ def public_state() -> dict:
             "ytdlp_error": STATE["ytdlp_error"], "app_version": __version__,
             "app_update": updates.newer(cfg.get("app_latest"), __version__), "desktop": STATE["desktop"],
             "portable": FROZEN, "from_temp": paths.running_from_temp(),
-            "first_run": not cfg.get("first_run_done"), "data_dir": str(paths.DATA_DIR)}
+            "first_run": not cfg.get("first_run_done"), "data_dir": str(paths.DATA_DIR),
+            "discogs_error": metadata.DISCOGS_ERROR, "can_self_update": selfupdate.can_self_update(),
+            "app_upd": dict(selfupdate.STATE), "update_result": STATE["update_result"], "busy": active_jobs()}
 
 
 @app.get("/api/config")
@@ -251,7 +257,10 @@ def api_status():
 @app.post("/api/config")
 def api_config_set():
     data = request.json or {}
-    allowed = {k: v for k, v in data.items() if k in ("lang", "audio_dir", "video_dir", "cookies")}
+    allowed = {k: v for k, v in data.items() if k in ("lang", "audio_dir", "video_dir", "cookies", "discogs_token")}
+    if "discogs_token" in allowed:
+        allowed["discogs_token"] = str(allowed["discogs_token"]).strip()
+        metadata.DISCOGS_TOKEN, metadata.DISCOGS_ERROR = allowed["discogs_token"], ""
     return jsonify(save_config(**allowed))
 
 
@@ -280,8 +289,11 @@ def api_info():
     if info.get("_type") == "playlist" or info.get("entries"):
         return jsonify(error_key="err_playlist"), 400
 
-    artist, title = guess_artist_title(info)
-    candidates = search_all(f"{artist} {title}", artist, title)
+    artist, title, how = guess_artist_title_ex(info)
+    # "Daina | Atlikėjas": the order that matches the catalogs (or the channel name) wins
+    found = find(f"{artist} {title}", artist, title, swappable=how,
+                 prefer_swap=bool(how) and channel_says_swapped(info, artist, title))
+    candidates, artist, title = found["candidates"], found["artist"], found["title"]
     thumb = best_thumbnail(info)
     year = info.get("release_year") or (info.get("release_date") or info.get("upload_date") or "")[:4]
     formats = info.get("formats") or [info]
@@ -394,11 +406,35 @@ def api_shortcuts():
     return jsonify(created=updates.create_shortcuts())
 
 
+@app.post("/api/shortcuts-remove")
+def api_shortcuts_remove():
+    return jsonify(removed=updates.remove_shortcuts())
+
+
 @app.post("/api/open-release")
 def api_open_release():
     latest = updates.newer(load_config().get("app_latest"), __version__)
     os.startfile((latest or {}).get("url") or updates.RELEASES_URL)  # noqa: S606 – fixed GitHub URL
     return jsonify(ok=True)
+
+
+@app.post("/api/app-update")
+def api_app_update():
+    if not STATE["app_updating"] and selfupdate.can_self_update():
+        STATE["app_updating"] = True
+        selfupdate.STATE.update(stage="checking", percent=0, error="")
+        threading.Thread(target=app_update_run, daemon=True).start()
+    return jsonify(public_state())
+
+
+@app.post("/api/open-url")
+def api_open_url():
+    """Opens one of a few fixed web pages in the default browser."""
+    pages = {"discogs": "https://www.discogs.com/settings/developers"}
+    url = pages.get((request.json or {}).get("page"))
+    if url:
+        os.startfile(url)  # noqa: S606
+    return jsonify(ok=bool(url))
 
 
 @app.post("/api/open-data")
@@ -440,6 +476,26 @@ def app_check():
         save_config(app_checked=time.time(), app_latest=latest)
     except Exception:  # noqa: BLE001
         pass
+
+
+def app_update_run():
+    """Download, verify and unpack the newest release, then let the helper swap the files."""
+    try:
+        latest = updates.newer(updates.latest_release(HTTP), __version__)
+        if not latest or not latest.get("asset"):
+            raise RuntimeError("no newer version found")
+        save_config(app_checked=time.time(), app_latest=latest)
+        root = selfupdate.unpack(selfupdate.download(HTTP, latest["asset"]))
+        print(f"Updating to {latest['version']}")
+        selfupdate.apply(root)
+        time.sleep(1.5)  # let the window show "restarting"
+        quit_app()
+    except Exception as e:  # noqa: BLE001
+        print("App update failed:", e)
+        selfupdate.leftovers()
+        selfupdate.STATE.update(stage="error", error=str(e)[:200])
+    finally:
+        STATE["app_updating"] = False
 
 
 def background_checks():
@@ -536,6 +592,10 @@ def main():
         return
 
     setup_logging()  # only the running copy owns the log
+    STATE["update_result"] = "ok" if "--updated" in sys.argv else "failed" if "--update-failed" in sys.argv else ""
+    if FROZEN:
+        threading.Thread(target=selfupdate.leftovers, daemon=True).start()
+    metadata.DISCOGS_TOKEN = load_config().get("discogs_token", "")
     cleanup()
     TMP.mkdir(parents=True, exist_ok=True)
     find_tools()
